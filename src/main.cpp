@@ -5,6 +5,7 @@
  */
 
 #include <stdio.h>
+#include <rs485.h>
 
 int main(void)
 {

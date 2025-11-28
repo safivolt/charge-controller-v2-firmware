@@ -1,7 +1,10 @@
 sample:
-  description: Hello World sample, the simplest Zephyr
-    application
-  name: hello world
+  description: Zephyr application to handle communication with Safivolt charger peripherals and connect the charger to Cloud through the Hub
+    
+  name: charge-controller
+  version: 1.0.0
+  license: Apache-2.0
+
 common:
   min_ram: 2
   min_flash: 16
@@ -13,6 +16,4 @@ common:
     type: one_line
     regex:
       - "Hello World! (.*)"
-tests:
-  sample.basic.helloworld:
-    tags: introduction
+
