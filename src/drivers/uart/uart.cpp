@@ -1,0 +1,115 @@
+#include <zephyr/logging/log.h>
+#include <zephyr/kernel.h>
+
+#include <uart.h>
+
+LOG_MODULE_REGISTER(cc_uart, LOG_LEVEL_DBG);
+
+
+Uart::Uart(struct device *uart_device) {
+
+    this->uart_device = uart_device;
+
+}
+
+unsigned int Uart::open() {
+
+    if (!device_is_ready(this->uart_device)) {
+        LOG_ERR("UART device not found!");
+        return PHY_ERROR_OPEN;
+    } 
+
+    /* configure interrupt and callback to receive data */
+    int ret = uart_irq_callback_user_data_set(this->uart_device, serial_cb, this);
+
+    if (ret < 0) {
+        if (ret == -ENOTSUP) {
+            LOG_ERR("Interrupt-driven UART API support not enabled\n");
+        } else if (ret == -ENOSYS) {
+            LOG_ERR("UART device does not support interrupt-driven API\n");
+        } else {
+            LOG_ERR("Error setting UART callback: %d\n", ret);
+        }
+        return PHY_ERROR_OPEN;
+    }
+
+    uart_irq_rx_enable( this->uart_device);
+
+    return PHY_OK;
+}
+
+
+unsigned int Uart::write(uint8_t *data_buffer, uint16_t data_length) {
+
+    for (uint16_t i = 0; i < data_length; i++) {
+        uart_poll_out(this->uart_device, data_buffer[i]);
+    }
+
+    return data_length;
+}
+
+
+unsigned int Uart::read(uint8_t *data_buffer, uint16_t data_length) {
+
+    if(data_length < strlen( (char*) this->rx_buffer)) {
+        LOG_WRN("buffer size too small");
+        return PHY_ERROR_READ;
+    }
+
+    if(this->rx_buffer_index == 0) {
+        LOG_ERR("Rx buffer empty");
+        return PHY_ERROR_READ;
+    }
+
+   memset(data_buffer, 0, data_length);
+   strncpy( (char *) data_buffer,  (char *) this->rx_buffer, strlen( (char*) this->rx_buffer));
+
+   int count = this->rx_buffer_index;
+
+    /* Clear the RX buffer */
+    clear_rx_buffer();
+
+    return this->rx_buffer_index;
+}
+
+bool Uart::rx_available() {
+
+    return this->rx_buffer_index > 0;
+}
+
+void Uart::clear_rx_buffer() {
+
+    memset(this->rx_buffer, 0, UART_BUFFER_MAX_SIZE);
+    this->rx_buffer_index = 0;
+}
+
+unsigned int Uart::close() {
+
+    uart_irq_rx_disable(this->uart_device);
+    uart_irq_callback_user_data_set(this->uart_device, NULL, NULL);
+
+    return 0;
+}
+
+void Uart::serial_cb(const struct device *dev, void *user_data) {
+
+    Uart* self = static_cast<Uart*>(user_data);
+
+    uint8_t recv_char;
+
+    if(!uart_irq_update(dev)) {
+        return;
+    }
+
+    if(!uart_irq_rx_ready(dev)) {
+        return;
+    }
+
+    while (uart_fifo_read(dev, &recv_char, 1) == 1) {
+        if(self->rx_buffer_index < UART_BUFFER_MAX_SIZE) {
+            self->rx_buffer[self->rx_buffer_index++] = recv_char;
+        } else {
+            LOG_WRN("RX buffer overflow, character discarded");
+        }
+    }
+}
