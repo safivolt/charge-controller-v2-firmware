@@ -53,6 +53,12 @@ class Modbus {
          */
         PhyInterface *phy_interface;
 
+        /**
+         * @brief Mutex to handle the modbus resource
+         * 
+         */
+        struct k_mutex modbus_mutex;
+
     
     public:
 
@@ -76,7 +82,7 @@ class Modbus {
 
 
         /**
-         * @brief Receive data from Modbus
+         * @brief Receive data from Modbus, Mostly useful for slave devices
          * 
          * @param data_buffer Buffer to store received data
          * @param data_length Length of data to receive
