@@ -93,10 +93,17 @@ Modbus::Modbus(struct device *uart_device, modbus_mode mode) {
 
 	assert(ret == PHY_OK && "Failed to open physical interface for modbus communication");
 
+	k_mutex_init(&modbus_mutex);
+
 }
 
 
 unsigned int Modbus::execute_transaction(modbus_op_ctx_t ctx, uint8_t *data_buffer, uint16_t data_length) {
+
+	if(k_mutex_lock(&modbus_mutex, K_MSEC(100)) != 0) {
+		LOG_ERR("Failed to acquire modbus mutex");
+		return modbus_error_code::MODBUS_ERROR_RESOURCE_BUSY;
+	}
 
 	/* Create the request payload */
 	uint8_t request_payload[8];
@@ -122,15 +129,25 @@ unsigned int Modbus::execute_transaction(modbus_op_ctx_t ctx, uint8_t *data_buff
 	/* Receive the response */
 	ret = phy_interface->read(data_buffer, data_length);
 
+	// TO DO: Parse response and validate CRC
+
 	if(ret < MINIMUM_MODBUS_FRAME_SIZE) {
 		LOG_ERR("Failed to read response payload from physical interface");
 		return MODBUS_ERROR_READ;
 	}
 
+	k_mutex_unlock(&modbus_mutex);
+
    return MODBUS_OK;
 }
 
 unsigned int Modbus::receive(uint8_t *data_buffer, uint16_t data_length) {
+
+	if(k_mutex_lock(&modbus_mutex, K_MSEC(100)) != 0) {
+		LOG_ERR("Failed to acquire modbus mutex");
+		return modbus_error_code::MODBUS_ERROR_RESOURCE_BUSY;
+	}
+
 
 	if(!phy_interface->rx_available()) {
 		LOG_WRN("No data available to read from physical interface");	
@@ -143,6 +160,8 @@ unsigned int Modbus::receive(uint8_t *data_buffer, uint16_t data_length) {
 		LOG_ERR("Failed to read data from physical interface");
 		return MODBUS_ERROR_READ;
 	}
+
+	k_mutex_unlock(&modbus_mutex);
 
     return MODBUS_OK;
 }
