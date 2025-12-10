@@ -8,8 +8,12 @@
 #include <uart.h>
 
 int main(void)
-{
-	printf("Hello World! %s\n", CONFIG_BOARD_TARGET);
+{	
+	printf("***************************************************************\n");
+	printf("Safivolt Charge Controller Booting on :  %s\n", CONFIG_BOARD_TARGET);
+	printf("***************************************************************\n");
 
 	return 0;
+
+
 }
