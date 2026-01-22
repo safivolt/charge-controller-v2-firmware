@@ -4,18 +4,21 @@
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 
-#include <uart.h>
+#include <phy_interface.h>
 
 /**
  * @brief Modbus Error codes
  */
 enum modbus_error_code : unsigned int {
     MODBUS_OK = 0,
+    MODBUS_ERROR_INIT,
     MODBUS_ERROR_OPEN,
     MODBUS_ERROR_CLOSE,
     MODBUS_ERROR_WRITE,
     MODBUS_ERROR_READ,
-    MODBUS_ERROR_DATA_NOT_FOUND
+    MODBUS_ERROR_DATA_NOT_FOUND,
+    MODBUS_ERROR_RESOURCE_BUSY,
+    MODBUS_ERROR_BUFFER_OVERFLOW
 };
 
 
@@ -64,11 +67,19 @@ class Modbus {
 
         /**
          * @brief Default constructor for an Modbus object
-         * @param uart_device Pointer to the UART device structure
+         * @param phy_device Pointer to the physical device structure
          * @param mode modbus mode (MASTER or SLAVE)
          * 
          */
-        Modbus(struct device *uart_device, modbus_mode mode);
+        Modbus(PhyInterface *phy_interface, modbus_mode mode);
+
+
+        /**
+         * @brief Initialize the Modbus interface
+         * 
+         * @return unsigned int operation error code
+         */
+        unsigned int init();
 
         /**
          * @brief This serves as a Transaction function for an master device

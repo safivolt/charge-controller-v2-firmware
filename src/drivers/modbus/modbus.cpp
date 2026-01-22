@@ -85,24 +85,35 @@ static void Modbus_GetCRC16(unsigned char *RxBuffer,unsigned short usLength,unsi
 }
 
 
-Modbus::Modbus(struct device *uart_device, modbus_mode mode) {
+Modbus::Modbus(PhyInterface *phy_interface, modbus_mode mode) : phy_interface(phy_interface) {
 
-	phy_interface = new Uart(uart_device);
+}
+
+unsigned int Modbus::init() {
 
 	int ret = phy_interface->open();
 
-	assert(ret == PHY_OK && "Failed to open physical interface for modbus communication");
+	if(ret != PHY_OK) {
+		LOG_ERR("Failed to open physical interface for modbus communication, Code: %d", ret);
+		return MODBUS_ERROR_INIT;
+	}
 
 	k_mutex_init(&modbus_mutex);
 
+	return MODBUS_OK;
 }
 
 
 unsigned int Modbus::execute_transaction(modbus_op_ctx_t ctx, uint8_t *data_buffer, uint16_t data_length) {
 
+	if(data_buffer == nullptr) {
+		LOG_ERR("Data buffer is null");
+		return MODBUS_ERROR_BUFFER_OVERFLOW;
+	}
+
 	if(k_mutex_lock(&modbus_mutex, K_MSEC(100)) != 0) {
 		LOG_ERR("Failed to acquire modbus mutex");
-		return modbus_error_code::MODBUS_ERROR_RESOURCE_BUSY;
+		return MODBUS_ERROR_RESOURCE_BUSY;
 	}
 
 	/* Create the request payload */
@@ -125,6 +136,7 @@ unsigned int Modbus::execute_transaction(modbus_op_ctx_t ctx, uint8_t *data_buff
 		return MODBUS_ERROR_WRITE;
 	}
 	/* Thread safe delay */
+	k_sleep(K_MSEC(100));
 
 	/* Receive the response */
 	ret = phy_interface->read(data_buffer, data_length);
@@ -143,9 +155,14 @@ unsigned int Modbus::execute_transaction(modbus_op_ctx_t ctx, uint8_t *data_buff
 
 unsigned int Modbus::receive(uint8_t *data_buffer, uint16_t data_length) {
 
+	if(data_buffer == nullptr) {
+		LOG_ERR("Data buffer is null");
+		return MODBUS_ERROR_BUFFER_OVERFLOW;
+	}
+
 	if(k_mutex_lock(&modbus_mutex, K_MSEC(100)) != 0) {
 		LOG_ERR("Failed to acquire modbus mutex");
-		return modbus_error_code::MODBUS_ERROR_RESOURCE_BUSY;
+		return MODBUS_ERROR_RESOURCE_BUSY;
 	}
 
 
@@ -169,8 +186,10 @@ unsigned int Modbus::receive(uint8_t *data_buffer, uint16_t data_length) {
 Modbus::~Modbus() {
 
 	int ret = phy_interface->close();
-	assert(ret == PHY_OK && "Failed to close physical interface for modbus communication");
-	delete phy_interface;
+
+	if (ret != PHY_OK) {
+		LOG_ERR("Failed to close physical interface for modbus communication, Code: %d", ret);
+	}
 }
 
 

@@ -6,10 +6,8 @@
 LOG_MODULE_REGISTER(cc_uart, LOG_LEVEL_DBG);
 
 
-Uart::Uart(struct device *uart_device) {
-
-    this->uart_device = uart_device;
-
+Uart::Uart(struct device *uart_device) : uart_device(uart_device) {
+    clear_rx_buffer();
 }
 
 unsigned int Uart::open() {
