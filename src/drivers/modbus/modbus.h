@@ -18,7 +18,8 @@ enum modbus_error_code : unsigned int {
     MODBUS_ERROR_READ,
     MODBUS_ERROR_DATA_NOT_FOUND,
     MODBUS_ERROR_RESOURCE_BUSY,
-    MODBUS_ERROR_BUFFER_OVERFLOW
+    MODBUS_ERROR_BUFFER_OVERFLOW,
+    MODBUS_ERROR_CRC_FAIL
 };
 
 
@@ -41,13 +42,21 @@ typedef struct modbus_op_ctx{
     uint16_t bytes;
 }modbus_op_ctx_t;
 
+/**
+ * @brief Modbus operation response
+ * Stores the size of the returned data and the data bytes
+ */
+typedef struct modbus_op_resp{
+    uint8_t size;
+    uint8_t data[256];
+}modbus_op_resp_t;
+
 
 /**
  * @brief RS485 class for managing RS485 communication
  * 
  */
 class Modbus {
-
 
     private:
         /**
@@ -62,7 +71,7 @@ class Modbus {
          */
         struct k_mutex modbus_mutex;
 
-    
+        
     public:
 
         /**
@@ -82,14 +91,13 @@ class Modbus {
         unsigned int init();
 
         /**
-         * @brief This serves as a Transaction function for an master device
+         * @brief This serves as a Transaction function for a master device
          * 
          * @param ctx  modbus_op_ctx_t Context for the operation
-         * @param data_buffer  Buffer for data received during the transaction
-         * @param data_length length of data reeived during the transaction
+         * @param resp modbus operation response
          * @return unsigned int operation error code
          */
-        unsigned int execute_transaction(modbus_op_ctx_t ctx, uint8_t *data_buffer, uint16_t data_length);
+        unsigned int execute_transaction(modbus_op_ctx_t ctx, modbus_op_resp_t &resp);
 
 
         /**
@@ -111,3 +119,4 @@ class Modbus {
 
 
 #endif /* _CHARGE_CONTROLLER_MODBUS_H_ */
+

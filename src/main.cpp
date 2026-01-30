@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012-2014 Wind River Systems, Inc.
+ * Copyright (c) 2026 Safivolt.
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -7,6 +7,10 @@
 #include <stdio.h>
 #include <modbus.h>
 #include <uart.h>
+
+#include <zephyr/logging/log.h>
+
+LOG_MODULE_REGISTER(cc_main, LOG_LEVEL_DBG);
 
 #define SLAVE_MODBUS_NODE DT_ALIAS(slavemodbus)
 
@@ -34,14 +38,25 @@ int main(void)
 
 	if(modbus_interface.init() != MODBUS_OK) {
 
-		printf("Failed to initialize Modbus interface\n");
+		LOG_ERR("Failed to initialize Modbus interface\n");
 		return -1;
 	}
 
-	uint8_t data_buffer[256];
-	modbus_interface.execute_transaction({.id = 1, .function_code = 3, .address = 0x0000, .bytes = 2}, data_buffer, 256);
+	modbus_op_ctx_t ctx = {
+		.id = 0x01,
+		.function_code = 0x03,
+		.address = 0x65AB,
+		.bytes = 0x02
+	};
+
+	modbus_op_resp_t response;
+
+	unsigned int err = modbus_interface.execute_transaction(ctx, response);
+
+	if(err != MODBUS_OK){
+		LOG_ERR("Modbus read error : %d", err );
+	}
 
 	return 0;
-
 
 }
