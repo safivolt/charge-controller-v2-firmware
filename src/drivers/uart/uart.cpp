@@ -7,7 +7,7 @@ LOG_MODULE_REGISTER(cc_uart, LOG_LEVEL_DBG);
 
 
 Uart::Uart(struct device *uart_device) : uart_device(uart_device) {
-    clear_rx_buffer();
+    
 }
 
 unsigned int Uart::open() {
@@ -39,6 +39,8 @@ unsigned int Uart::open() {
 
 unsigned int Uart::write(uint8_t *data_buffer, uint16_t data_length) {
 
+    clear_rx_buffer();
+
     for (uint16_t i = 0; i < data_length; i++) {
         uart_poll_out(this->uart_device, data_buffer[i]);
     }
@@ -49,13 +51,13 @@ unsigned int Uart::write(uint8_t *data_buffer, uint16_t data_length) {
 
 unsigned int Uart::read(uint8_t *data_buffer, uint16_t data_length) {
 
-    if(data_length < strlen( (char*) this->rx_buffer)) {
-        LOG_WRN("buffer size too small");
+    if(this->rx_buffer_index == 0) {
+        LOG_ERR("Rx buffer empty");
         return PHY_ERROR_READ;
     }
 
-    if(this->rx_buffer_index == 0) {
-        LOG_ERR("Rx buffer empty");
+    if(data_length < this->rx_buffer_index) {
+        LOG_ERR("buffer size too small");
         return PHY_ERROR_READ;
     }
 
@@ -64,10 +66,7 @@ unsigned int Uart::read(uint8_t *data_buffer, uint16_t data_length) {
 
    int count = this->rx_buffer_index;
 
-    /* Clear the RX buffer */
-    clear_rx_buffer();
-
-    return this->rx_buffer_index;
+    return 0;
 }
 
 bool Uart::rx_available() {
