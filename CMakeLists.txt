@@ -10,6 +10,8 @@ add_compile_definitions(ZEPHYR_BUILD)
 add_subdirectory(FSM/state_machine)
 add_subdirectory(FSM/dispatcher)
 
+add_subdirectory(src/drivers)
+add_subdirectory(src/drivers/ecobodaaBMS)
 add_subdirectory(src/drivers/phyInterface)
 add_subdirectory(src/drivers/batteryInterface)
 add_subdirectory(src/drivers/uart)
