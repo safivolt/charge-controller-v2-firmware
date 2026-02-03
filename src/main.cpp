@@ -10,6 +10,8 @@
 
 #include <zephyr/logging/log.h>
 
+#include <battery_controller.h>
+
 LOG_MODULE_REGISTER(cc_main, LOG_LEVEL_DBG);
 
 #define SLAVE_MODBUS_NODE DT_ALIAS(slavemodbus)
@@ -39,7 +41,7 @@ int main(void)
 	if(modbus_interface.init() != MODBUS_OK) {
 
 		LOG_ERR("Failed to initialize Modbus interface\n");
-		return -1;
+		//return -1;
 	}
 
 	modbus_op_ctx_t ctx = {
@@ -55,6 +57,20 @@ int main(void)
 
 	if(err != MODBUS_OK){
 		LOG_ERR("Modbus read error : %d", err );
+	}
+
+	if(BatteryController::get_instance()->init() != FSM_OK){
+		LOG_ERR("Failed to start Battery Controller");
+	}
+
+	while(1){
+		
+		if(BatteryController::get_instance()->run() != FSM_OK){
+			LOG_ERR("ERROR while running Battery Controller");
+		}
+
+			k_sleep(K_MSEC(100));
+
 	}
 
 	return 0;

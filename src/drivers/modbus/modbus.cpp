@@ -1,6 +1,5 @@
 #include <zephyr/logging/log.h>
 
-#include <cassert>
 #include <modbus.h>
 #include <string.h>
 
