@@ -1,6 +1,5 @@
 #include <zephyr/logging/log.h>
 
-#include <cassert>
 #include <modbus.h>
 #include <string.h>
 
@@ -68,7 +67,7 @@ static const unsigned char auchCRCLo[]={
 0x43,0x83,0x41,0x81,0x80,0x40
 };
 
-static  uint8_t modbus_data_buffer[MODBUS_RESPONSE_MAX_LEN];
+uint8_t modbus_data_buffer[MODBUS_RESPONSE_MAX_LEN];
 
 static void Modbus_GetCRC16(unsigned char *RxBuffer,unsigned short usLength,unsigned char *destCRC16Hi,unsigned char *destCRC16Lo){
 
@@ -128,6 +127,7 @@ unsigned int Modbus::execute_transaction(modbus_op_ctx_t ctx, modbus_op_resp_t &
 
 	Modbus_GetCRC16(request_payload, 6, &request_payload[7], &request_payload[6]);
 
+	
 	/* Send the request */
 	int ret = phy_interface->write(request_payload, sizeof(request_payload));
 
@@ -141,24 +141,20 @@ unsigned int Modbus::execute_transaction(modbus_op_ctx_t ctx, modbus_op_resp_t &
 	/* Clear the data buffer */
 	memset(modbus_data_buffer, 0, MODBUS_RESPONSE_MAX_LEN);
 
-	uint8_t* response_buffer = modbus_data_buffer;
-
 	/* Receive the response */
-	ret = phy_interface->read(response_buffer, sizeof(response_buffer));
+	ret = phy_interface->read(modbus_data_buffer, MODBUS_RESPONSE_MAX_LEN);
 
 	if(ret < MODBUS_MINIMUM_CMD_LEN) {
 		LOG_ERR("Data read failed");
 		return MODBUS_ERROR_READ;
 	}
-
+	
 	/** @NOTES
 	 * [ ID | FUNCTION CODE | NO of bytes | -----Data----- | CRC-L | CRC-H ]
 	 */
 
 	/* Check the number of bytes reeived */
-	uint8_t data_bytes_received = response_buffer[2];
-
-	LOG_INF("Transaction response : %d bytes", data_bytes_received);
+	uint8_t data_bytes_received = modbus_data_buffer[3];
 
 	if(sizeof(resp.data) < data_bytes_received) {
 		LOG_ERR("Data buffer not enough");
@@ -168,12 +164,12 @@ unsigned int Modbus::execute_transaction(modbus_op_ctx_t ctx, modbus_op_resp_t &
 	uint8_t calculated_crc_16[2];
 
 	/* calculate CRC */
-	Modbus_GetCRC16(response_buffer, (data_bytes_received + 3), &calculated_crc_16[1], &calculated_crc_16[0]);
+	Modbus_GetCRC16(modbus_data_buffer, (data_bytes_received + 4), &calculated_crc_16[1], &calculated_crc_16[0]);
 
 	/* Compare to confirm received CRC matches calculated crc */
-	if(response_buffer[3 + data_bytes_received] != calculated_crc_16[0] ||
-		response_buffer[3 + data_bytes_received + 1] != calculated_crc_16[1]){
-			LOG_ERR("CRC compute error");
+	if(modbus_data_buffer[4 + data_bytes_received] != calculated_crc_16[0] ||
+		modbus_data_buffer[4 + data_bytes_received + 1] != calculated_crc_16[1]){
+			LOG_ERR("CRC compute error, calculated : %02X H %02X L, received : %02X H, %02X L", calculated_crc_16[1], calculated_crc_16[0], modbus_data_buffer[4 + data_bytes_received + 1], modbus_data_buffer[4 + data_bytes_received] );
 			return MODBUS_ERROR_CRC_FAIL;
 		}
 
@@ -181,9 +177,11 @@ unsigned int Modbus::execute_transaction(modbus_op_ctx_t ctx, modbus_op_resp_t &
 	/* Ensure the buffer is empty */
 	memset(resp.data, 0 , MODBUS_RESPONSE_MAX_LEN);
 	/* Write to the buffer */
-	memcpy(resp.data, response_buffer, data_bytes_received);
+	memcpy(resp.data, (modbus_data_buffer + 4), data_bytes_received);
 	/* Write the size of the data received*/
 	resp.size = data_bytes_received;
+
+	LOG_INF("Rx : %d bytes", data_bytes_received);
 
 	k_mutex_unlock(&modbus_mutex);
 

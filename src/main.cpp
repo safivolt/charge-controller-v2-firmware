@@ -5,14 +5,12 @@
  */
 
 #include <stdio.h>
-#include <modbus.h>
-#include <uart.h>
-
 #include <zephyr/logging/log.h>
+
+#include <battery_controller.h>
 
 LOG_MODULE_REGISTER(cc_main, LOG_LEVEL_DBG);
 
-#define SLAVE_MODBUS_NODE DT_ALIAS(slavemodbus)
 
 int main(void)
 {	
@@ -30,31 +28,18 @@ int main(void)
 	printf("* Safivolt Charge Controller Booting on :  %s *\n", CONFIG_BOARD_TARGET);
 	printf("**********************************************************************\n");
 
-
-	static const struct device *const uart_dev = DEVICE_DT_GET(SLAVE_MODBUS_NODE);
-	Uart uart_interface((struct device *)uart_dev);
-
-	Modbus modbus_interface(&uart_interface, MODBUS_MODE_MASTER);
-
-	if(modbus_interface.init() != MODBUS_OK) {
-
-		LOG_ERR("Failed to initialize Modbus interface\n");
-		return -1;
+	if(BatteryController::get_instance()->init() != FSM_OK){
+		LOG_ERR("Failed to start Battery Controller");
 	}
 
-	modbus_op_ctx_t ctx = {
-		.id = 0x01,
-		.function_code = 0x03,
-		.address = 0x65AB,
-		.bytes = 0x02
-	};
+	while(1){
+		
+		if(BatteryController::get_instance()->run() != FSM_OK){
+			LOG_ERR("ERROR while running Battery Controller");
+		}
 
-	modbus_op_resp_t response;
+			k_sleep(K_MSEC(100));
 
-	unsigned int err = modbus_interface.execute_transaction(ctx, response);
-
-	if(err != MODBUS_OK){
-		LOG_ERR("Modbus read error : %d", err );
 	}
 
 	return 0;
