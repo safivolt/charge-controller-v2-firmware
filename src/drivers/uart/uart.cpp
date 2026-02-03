@@ -57,16 +57,18 @@ unsigned int Uart::read(uint8_t *data_buffer, uint16_t data_length) {
     }
 
     if(data_length < this->rx_buffer_index) {
-        LOG_ERR("buffer size too small");
+        LOG_ERR("buffer size too small, provided %d bytes, available data %d bytes", data_length, this->rx_buffer_index);
         return PHY_ERROR_READ;
     }
 
    memset(data_buffer, 0, data_length);
-   strncpy( (char *) data_buffer,  (char *) this->rx_buffer, strlen( (char*) this->rx_buffer));
+   memcpy( (char *) data_buffer,  (char *) this->rx_buffer, this->rx_buffer_index);
 
-   int count = this->rx_buffer_index;
+//    for(int i = 0; i < this->rx_buffer_index; i++){
+//         LOG_WRN(" HEX : %02X ", this->rx_buffer[i]);
+//    }
 
-    return 0;
+    return this->rx_buffer_index;
 }
 
 bool Uart::rx_available() {
