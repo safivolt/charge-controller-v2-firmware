@@ -10,8 +10,16 @@
 	status = "okay";
 };
 
+&can1 {
+	pinctrl-0 = <&can1_tx_pb9 &can1_rx_pb8>;
+	pinctrl-names = "default";
+	bus-speed = <250000>; /* 500 kbps */
+	status = "okay";
+};
+
  / {
 	aliases {
 		slavemodbus = &uart4;
+		slavecanbus = &can1;
 	};
 };
