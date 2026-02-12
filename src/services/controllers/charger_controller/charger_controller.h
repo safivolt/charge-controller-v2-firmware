@@ -2,7 +2,7 @@
 #define _CHARGE_CONTROLLER_CHARGER_CONTROLLER_H
 
 #include "fsm.h"
-
+#include <charger_interface.h>
 
 typedef enum charger_controller_states {
     CHARGER_CONTROLLER_IDLE,
@@ -17,8 +17,11 @@ class ChargerController : public FStateMachine {
 
     private:
 
+        /* State duration tracker */
+        int64_t state_timer = 0;
+
         /* Maximum number of states of the state machine */
-        unsigned int ST_MAX_STATES = CHARGER_CONTROLLER_ACTIVE;
+        unsigned int ST_MAX_STATES = charger_controller_states::CHARGER_CONTROLLER_MAX_STATES;
 
         STATE_DECLARE(ChargerController, Idle, FSMEvent);
         STATE_DECLARE(ChargerController, Active, FSMEvent);
@@ -37,6 +40,12 @@ class ChargerController : public FStateMachine {
          * 
          */
         ChargerController();
+
+        /**
+         * @brief interface to handle charging;
+         * 
+         */
+        ChargerInterface* charger_interface = nullptr;
 
     public:
 

@@ -5,6 +5,14 @@
 
 LOG_MODULE_REGISTER(cc_canbus, LOG_LEVEL_DBG);
 
+static void tx_callback(const struct device *dev, int error, void *user_data){
+    if (error) {
+		LOG_ERR("CAN TX failed (%d)", error);
+	} else {
+		LOG_INF("CAN TX success");
+	}
+}
+
 CanBus::CanBus(struct device *can_device) : can_device(can_device) {
 
 }
@@ -86,13 +94,6 @@ unsigned int CanBus::update_frame(struct can_frame* frame){
     return PHY_OK;
 }
 
-void CanBus::tx_callback(const struct device *dev, int error, void *user_data){
-    if (error) {
-		LOG_ERR("CAN TX failed (%d)", error);
-	} else {
-		LOG_INF("CAN TX success");
-	}
-}
 
 void CanBus::rx_callback(const struct device *dev, struct can_frame *frame, void *user_data){
 

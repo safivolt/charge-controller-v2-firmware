@@ -8,9 +8,12 @@
 typedef enum charger_errors {
     CHARGER_OK,
     CHARGER_ERROR_NOT_FOUND,
+    CHARGER_ERROR_OPEN,
+    CHARGER_ERROR_CLOSE,
     CHARGER_ERROR_START_FAIL,
     CHARGER_ERROR_STOP_FAIL,
-    CHARGER_ERROR_CONFIG
+    CHARGER_ERROR_CONFIG,
+    CHARGER_ERROR_UNKNOWN,
 }charger_errors_t;
 
 /**
@@ -19,6 +22,7 @@ typedef enum charger_errors {
  */
 enum charger_configs : unsigned int {
     CHARGER_SET_SETPOINTS,
+    CHARGER_GET_TELEMETRY,
 };
 
 
@@ -62,6 +66,6 @@ class ChargerInterface {
          */
         virtual unsigned int close() = 0;
 
-}
+};
 
 #endif //_CHARGE_CONTROLLER_CHARGER_INTERFACE_H

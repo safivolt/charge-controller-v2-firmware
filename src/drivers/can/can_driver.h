@@ -123,15 +123,6 @@ class CanBus : public PhyInterface {
         unsigned int ioctl(void* data, unsigned int cmd);
 
         /**
-         * @brief Transmit event callback
-         * 
-         * @param dev 
-         * @param error 
-         * @param user_data 
-         */
-        static void tx_callback(const struct device *dev, int error, void *user_data);
-
-        /**
          * @brief Receive event callback
          * 
          * @param dev 

@@ -18,6 +18,7 @@ add_subdirectory(src/drivers/uart)
 add_subdirectory(src/drivers/modbus)
 add_subdirectory(src/drivers/can)
 add_subdirectory(src/drivers/chargerInterface)
+add_subdirectory(src/drivers/ystechCharger)
 
 add_subdirectory(src/services/controllers/battery_controller)
 add_subdirectory(src/services/controllers/charger_controller)
