@@ -8,7 +8,8 @@ enum phy_error_code : unsigned int {
     PHY_ERROR_OPEN ,
     PHY_ERROR_CLOSE ,
     PHY_ERROR_READ ,
-    PHY_ERROR_WRITE
+    PHY_ERROR_WRITE,
+    PHY_ERROR_CONFIG
 };
 
 /**
@@ -44,13 +45,20 @@ class PhyInterface {
         virtual unsigned int read(uint8_t *data_buffer, uint16_t data_length) = 0;
 
         /**
+         * @brief Pass configuration information to your phy devce
+         * 
+         * @param data configuration data
+         * @param cmd config_type
+         */
+        virtual unsigned int ioctl(void* data, unsigned int cmd){ return 0;}
+
+        /**
          * @brief Check if data is available to read
          * 
          * @return true 
          * @return false 
          */
         virtual bool rx_available() = 0;
-
 
         /**
          * @brief Close the connection to the physical layer device
