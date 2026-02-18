@@ -69,8 +69,6 @@ unsigned int YstechCharger::open(){
 
 unsigned int YstechCharger::start(){ 
 
-    LOG_WRN("STARTING CHARGER");
-
     atomic_set(&work_enabled, 1);
 
     int ret = k_work_schedule(&charger_poll, K_MSEC(CHARGER_POLL_INTERVAL_MSEC));
@@ -84,23 +82,23 @@ unsigned int YstechCharger::start(){
 
 unsigned int YstechCharger::ioctl(void* data, unsigned int cmd){
 
+    charger_data_t _data;
+
     switch(cmd){
 
         case CHARGER_GET_TELEMETRY:
-            (charger_data_t*) data = get_telemetry();
+            _data =  get_telemetry();
+            memcpy((charger_data_t*) data, &_data, sizeof(_data));
             return CHARGER_OK;
 
         default:
-            return CHARGER_ERROR_UNKNOWN
+            return CHARGER_ERROR_UNKNOWN;
     };
 
     return CHARGER_OK;
 }
 
 unsigned int YstechCharger::stop(){
-
-        LOG_WRN("STOPPING CHARGER");
-
 
     atomic_clear(&work_enabled);
 
@@ -168,13 +166,13 @@ void YstechCharger::rx_callback(const struct device *dev, struct can_frame *fram
 
     /* TODO : Add checking of id of received frame, to help with same callback being used for multiple CAN ID data */
 
-	YstechCharger::get_instance()->charger_telemetry.voltage = (frame->data[0] << 8) | frame->data[1] * 0.1f;
-	YstechCharger::get_instance()->charger_telemetry.current = (frame->data[2] << 8) | frame->data[3] * 0.1f;
+	YstechCharger::get_instance()->charger_telemetry.voltage = ((frame->data[0] << 8) | frame->data[1]) * 0.1f;
+	YstechCharger::get_instance()->charger_telemetry.current = ((frame->data[2] << 8) | frame->data[3]) * 0.1f;
 	YstechCharger::get_instance()->charger_telemetry.status  = frame->data[4];
  
 }
 
-charger_data_t YstechCharger::get_telemetry(){
+charger_data_t YstechCharger::get_telemetry() const{
 
     return charger_telemetry;
 }
