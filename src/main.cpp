@@ -20,7 +20,7 @@ int main(void)
 	printf("*                                                                    *\n");
 	printf("*     SSSSS   AAAA   FFFFF  IIIII  V   V   OOO   L      TTTTT        *\n");
 	printf("*    S       A    A  F        I    V   V  O   O  L        T          *\n");
-	printf("*     SSS    AAAAAA  FFF      I    V   V  O   O  L        T          *\n");
+	printf("*     SSS    AAAAAA  FFF      I    V   V  O 0 O  L        T          *\n");
 	printf("*        S   A    A  F        I     V V   O   O  L        T          *\n");
 	printf("*    SSSSS   A    A  F      IIIII    V     OOO   LLLLL    T          *\n");
 	printf("*                                                                    *\n");
