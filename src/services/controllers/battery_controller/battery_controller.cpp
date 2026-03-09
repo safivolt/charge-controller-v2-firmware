@@ -24,7 +24,7 @@ fsm_error_t BatteryController::init(){
     battery_interface = EcobodaaBMS::get_instance();
 
     subscribe_signal(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_START);
-    subscribe_signal(cc_fsm_signals::FSM_SIGNALS_BATTERY_CONTROLLER_STOP);
+    subscribe_signal(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_STOP);
 
     return err;
 }
@@ -88,13 +88,13 @@ STATE_DEFINE(BatteryController, Active, FSMEvent){
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
             ctx.status = battery_controller_status::BATTERY_CONTROLLER_OK;
-            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_STARTED))
+            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_STARTED));
             break;
         
         case FSM_EXIT_SIGNAL:
             break;
 
-        case FSM_SIGNALS_BATTERY_CONTROLLER_STOP:
+        case FSM_SIGNAL_BATTERY_CONTROLLER_STOP:
             FSM_TRANS(battery_controller_states::BATTERY_CONTROLLER_DONE);
             break;
 
@@ -184,6 +184,6 @@ BatteryController* BatteryController::get_instance(){
 BatteryController::~BatteryController(){
 
     unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_START);
-    unsubscribe_signal(cc_fsm_signals::FSM_SIGNALS_BATTERY_CONTROLLER_STOP);
+    unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_STOP);
 
 }

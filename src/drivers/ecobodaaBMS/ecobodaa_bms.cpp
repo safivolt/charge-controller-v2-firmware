@@ -112,6 +112,7 @@ unsigned int EcobodaaBMS::close(){
 
 unsigned int EcobodaaBMS::get_battery_serial(char* buffer, uint8_t size){
 
+    return BATT_OK;
 }
 
 EcobodaaBMS* EcobodaaBMS::get_instance(){

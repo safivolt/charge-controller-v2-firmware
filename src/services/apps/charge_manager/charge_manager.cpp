@@ -63,14 +63,8 @@ STATE_DEFINE(ChargeManager, PreCharging, FSMEvent){
 
         case FSM_SIGNAL_BATTERY_CONTROLLER_STARTED:
             break;
-        
-        case FSM_SIGNAL_CHARGER_CONTROLLER_STARTED:
-            break;
 
-        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR;
-            break;
-
-        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR;
+        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
             break;
 
         case FSM_RUN_SIGNAL:
@@ -87,10 +81,7 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
         case FSM_EXIT_SIGNAL:
             break;
         
-        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR;
-            break;
-
-        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR;
+        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
             break;
 
         case FSM_RUN_SIGNAL:
@@ -113,14 +104,8 @@ STATE_DEFINE(ChargeManager, PostCharging, FSMEvent){
 
         case FSM_SIGNAL_BATTERY_CONTROLLER_STOPPED:
             break;
-        
-        case FSM_SIGNAL_CHARGER_CONTROLLER_STOPPED:
-            break;
 
-        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR;
-            break;
-
-        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR;
+        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
             break;
 
         case FSM_RUN_SIGNAL:
