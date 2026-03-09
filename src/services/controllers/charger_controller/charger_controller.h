@@ -4,6 +4,8 @@
 #include "fsm.h"
 #include <charger_interface.h>
 
+#include <fsm_signals.h>
+
 typedef enum charger_controller_states {
     CHARGER_CONTROLLER_IDLE,
     CHARGER_CONTROLLER_ACTIVE,

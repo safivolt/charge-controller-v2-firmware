@@ -3,6 +3,8 @@
 #include <charger_controller.h>
 #include <ystech_charger.h>
 
+#include <event_dispatcher.h>
+
 #define CHARGER_CONTROLLER_ACTIVE_DURATION 30000
 
 LOG_MODULE_REGISTER(cc_charger_controller, LOG_LEVEL_DBG);
@@ -25,6 +27,9 @@ fsm_error_t ChargerController::init(){
         return FSM_ERROR;
     }
 
+    subscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGER_CONTROLLER_START);
+    subscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGER_CONTROLLER_STOP);
+    
     return err;
 }
 
@@ -38,16 +43,16 @@ STATE_DEFINE(ChargerController, Idle, FSMEvent){
     switch(ev->sig){
 
         case FSM_ENTRY_SIGNAL:
-            state_timer = k_uptime_get();
             break;
         
         case FSM_EXIT_SIGNAL:
             break;
 
+        case FSM_SIGNAL_CHARGER_CONTROLLER_START:
+            FSM_TRANS(charger_controller_states::CHARGER_CONTROLLER_ACTIVE);
+            return;
+
         case FSM_RUN_SIGNAL:
-            if((k_uptime_get() - state_timer) >= CHARGER_CONTROLLER_ACTIVE_DURATION){
-                FSM_TRANS(charger_controller_states::CHARGER_CONTROLLER_ACTIVE);
-            }
             break;
     };
 }
@@ -56,23 +61,25 @@ STATE_DEFINE(ChargerController, Active, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
+            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(cc_fsm_signals::FSM_SIGNAL_CHARGER_CONTROLLER_STARTED));
+            
             if(charger_interface->start() != CHARGER_OK){
                 LOG_ERR("Failed to start charger");
             }
-
-            state_timer = k_uptime_get();
             break;
         
         case FSM_EXIT_SIGNAL:
+
             if(charger_interface->stop() != CHARGER_OK){
                 LOG_ERR("Failed to stop charger");
             }
             break;
 
+        case FSM_SIGNAL_CHARGER_CONTROLLER_STOP:
+            FSM_TRANS(charger_controller_states::CHARGER_CONTROLLER_DONE);
+            return;
+
         case FSM_RUN_SIGNAL:
-            if((k_uptime_get() - state_timer) >= CHARGER_CONTROLLER_ACTIVE_DURATION){
-                FSM_TRANS(charger_controller_states::CHARGER_CONTROLLER_DONE);
-            }
 
             break;
     };
@@ -84,6 +91,7 @@ STATE_DEFINE(ChargerController, Done, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
+            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(cc_fsm_signals::FSM_SIGNAL_CHARGER_CONTROLLER_STOPPED));
             break;
         
         case FSM_EXIT_SIGNAL:
@@ -94,13 +102,14 @@ STATE_DEFINE(ChargerController, Done, FSMEvent){
             break;
     };
 
-
 }
 
 STATE_DEFINE(ChargerController, Error, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
+            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(cc_fsm_signals::FSM_SIGNAL_CHARGER_CONTROLLER_ERROR));
+
             break;
         
         case FSM_EXIT_SIGNAL:
@@ -120,5 +129,6 @@ ChargerController* ChargerController::get_instance(){
 }
 
 ChargerController::~ChargerController(){
-    
+    unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGER_CONTROLLER_START);
+    unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGER_CONTROLLER_STOP);
 }

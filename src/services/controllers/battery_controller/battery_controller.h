@@ -1,8 +1,9 @@
 #ifndef _CHARGE_CONTROLLER_BATTERY_CONTROLLER_H
 #define _CHARGE_CONTROLLER_BATTERY_CONTROLLER_H
 
-#include "fsm.h"
+#include <fsm.h>
 #include <battery_interface.h>
+#include <fsm_signals.h>
 
 typedef enum battery_controller_states {
     BATTERY_CONTROLLER_IDLE,
@@ -14,6 +15,50 @@ typedef enum battery_controller_states {
 }battery_controller_states_t;
 
 
+/**
+ * @brief Event to transmit bettery telemetry
+ * 
+ */
+class BatteryTelemetryEvent : public FSMEvent {
+    public:
+        BatteryTelemetryEvent(battery_telemetry_t telemetry) : FSMEvent(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY),
+                                                                telemetry(telemetry){
+
+        }
+        battery_telemetry_t telemetry;
+};
+
+/**
+ * @brief Event to transmit controller error
+ * 
+ */
+class BatteryControllerErrorEvent : public FSMEvent {
+    public:
+        BatteryControllerErrorEvent(unsigned int error) : FSMEvent(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_ERROR),
+                                                            error(error){
+
+        }
+        unsigned int error;
+};
+
+/**
+ * @brief Current context of the battery controller
+ * 
+ */
+typedef struct battery_controller_ctx {
+    unsigned int status;
+}battery_controller_ctx_t;
+
+/**
+ * @brief Status of the battery controller
+ * 
+ */
+enum battery_controller_status : unsigned int {
+    BATTERY_CONTROLLER_OK,
+    BATTERY_CONTROLLER_ERROR_INIT,
+    BATTERY_CONTROLLER_ERROR_READ,
+};
+
 class BatteryController : public FStateMachine {
 
     private:
@@ -22,6 +67,9 @@ class BatteryController : public FStateMachine {
 
         /* Store the telemetry received */
         battery_telemetry_t telemetry;
+
+        /* Current context of the battery controller */
+        battery_controller_ctx_t ctx;
 
         /* State duration tracker */
         int64_t state_timer = 0;

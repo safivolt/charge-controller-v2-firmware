@@ -3,7 +3,9 @@
 #include <battery_controller.h>
 #include <ecobodaa_bms.h>
 
-#define BATTERY_CONTROLLER_IDLE_WAIT_DURATION 30000
+#include <event_dispatcher.h>
+
+#define BATTERY_CONTROLLER_STATE_WAIT_DURATION 5000
 
 
 LOG_MODULE_REGISTER(cc_bat_controller, LOG_LEVEL_DBG);
@@ -21,6 +23,9 @@ fsm_error_t BatteryController::init(){
 
     battery_interface = EcobodaaBMS::get_instance();
 
+    subscribe_signal(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_START);
+    subscribe_signal(cc_fsm_signals::FSM_SIGNALS_BATTERY_CONTROLLER_STOP);
+
     return err;
 }
 
@@ -33,16 +38,16 @@ STATE_DEFINE(BatteryController, Idle, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
-            state_timer = k_uptime_get();
             break;
         
         case FSM_EXIT_SIGNAL:
             break;
 
+        case FSM_SIGNAL_BATTERY_CONTROLLER_START:
+            FSM_TRANS(battery_controller_states::BATTERY_CONTROLLER_CONFIG);
+            break;
+
         case FSM_RUN_SIGNAL:
-            if((k_uptime_get() - state_timer) >= BATTERY_CONTROLLER_IDLE_WAIT_DURATION){
-                FSM_TRANS(battery_controller_states::BATTERY_CONTROLLER_CONFIG);
-            }
             break;
     };
 
@@ -53,6 +58,8 @@ STATE_DEFINE(BatteryController, Config, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
+            ctx.status = battery_controller_status::BATTERY_CONTROLLER_OK;
+            state_timer = k_uptime_get();
             break;
         
         case FSM_EXIT_SIGNAL:
@@ -60,8 +67,14 @@ STATE_DEFINE(BatteryController, Config, FSMEvent){
 
         case FSM_RUN_SIGNAL:
 
+            if((k_uptime_get() - state_timer) >= BATTERY_CONTROLLER_STATE_WAIT_DURATION){
+                ctx.status = battery_controller_status::BATTERY_CONTROLLER_ERROR_INIT;
+                FSM_TRANS(battery_controller_states::BATTERY_CONTROLLER_ERROR);
+            }
+
             if( battery_interface->init() == BATT_OK){
                 FSM_TRANS(battery_controller_states::BATTERY_CONTROLLER_ACTIVE);
+                return;
             }
             break;
     };
@@ -74,17 +87,26 @@ STATE_DEFINE(BatteryController, Active, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
+            ctx.status = battery_controller_status::BATTERY_CONTROLLER_OK;
+            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_STARTED))
             break;
         
         case FSM_EXIT_SIGNAL:
             break;
 
+        case FSM_SIGNALS_BATTERY_CONTROLLER_STOP:
+            FSM_TRANS(battery_controller_states::BATTERY_CONTROLLER_DONE);
+            break;
+
         case FSM_RUN_SIGNAL:
+
             if(battery_interface->read(telemetry) == BATT_OK){
-                dump_battery_telemetry(&telemetry);
-                FSM_TRANS(battery_controller_states::BATTERY_CONTROLLER_DONE);
-                return;
+
+                dump_battery_telemetry(&telemetry);                
+                FSMEventDispatcher::get_instance()->dispatch(std::make_shared<BatteryTelemetryEvent>(telemetry));
+
             }else{
+                ctx.status = battery_controller_status::BATTERY_CONTROLLER_ERROR_READ;
                 FSM_TRANS(battery_controller_states::BATTERY_CONTROLLER_ERROR);
                 return;
             }
@@ -98,6 +120,7 @@ STATE_DEFINE(BatteryController, Done, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
+            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_STOPPED));
             break;
         
         case FSM_EXIT_SIGNAL:
@@ -114,6 +137,7 @@ STATE_DEFINE(BatteryController, Error, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
+            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<BatteryControllerErrorEvent>(ctx.status));
             break;
         
         case FSM_EXIT_SIGNAL:
@@ -158,5 +182,8 @@ BatteryController* BatteryController::get_instance(){
 }
 
 BatteryController::~BatteryController(){
+
+    unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_START);
+    unsubscribe_signal(cc_fsm_signals::FSM_SIGNALS_BATTERY_CONTROLLER_STOP);
 
 }

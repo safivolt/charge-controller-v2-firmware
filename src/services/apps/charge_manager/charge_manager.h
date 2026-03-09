@@ -3,6 +3,8 @@
 
 #include "fsm.h"
 
+#include <fsm_signals.h>
+
 typedef enum charge_manager_states {
     CHARGE_MANAGER_IDLE,
     CHARGE_MANAGER_PRE_CHARGING,
