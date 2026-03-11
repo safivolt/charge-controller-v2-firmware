@@ -10,8 +10,13 @@ add_compile_definitions(ZEPHYR_BUILD)
 add_subdirectory(FSM/state_machine)
 add_subdirectory(FSM/dispatcher)
 
+add_subdirectory(safi-talk/hardwareInterface)
+add_subdirectory(safi-talk/hardwareInterface/zephyr/uart)
+add_subdirectory(safi-talk/ProtocolInterface)
+
 add_subdirectory(src/fsm)
 add_subdirectory(src/drivers)
+add_subdirectory(src/drivers/bsp)
 add_subdirectory(src/drivers/ecobodaaBMS)
 add_subdirectory(src/drivers/phyInterface)
 add_subdirectory(src/drivers/batteryInterface)
