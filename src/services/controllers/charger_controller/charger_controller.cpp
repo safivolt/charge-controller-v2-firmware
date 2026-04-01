@@ -2,6 +2,7 @@
 
 #include <charger_controller.h>
 #include <ystech_charger.h>
+#include <mock_charger_interface.h>
 
 #include <event_dispatcher.h>
 
@@ -20,7 +21,7 @@ fsm_error_t ChargerController::init(){
 
     fsm_error_t err = FStateMachine::init();
 
-    charger_interface = YstechCharger::get_instance();
+    charger_interface = MockChargerInterface::get_instance();
 
     if(charger_interface->open() != CHARGER_OK){
         LOG_ERR("Failed to open connection to charger");
@@ -83,7 +84,6 @@ STATE_DEFINE(ChargerController, Active, FSMEvent){
 
             break;
     };
-
 
 }
 

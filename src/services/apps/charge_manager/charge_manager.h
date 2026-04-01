@@ -1,10 +1,13 @@
 #ifndef _CHARGE_CONTROLLER_CHARGE_MANAGER_H
 #define _CHARGE_CONTROLLER_CHARGE_MANAGER_H
 
+#include <zephyr/kernel.h>
 #include "fsm.h"
-
 #include <fsm_signals.h>
 
+/**
+ * @brief Charge Manager states
+ */
 typedef enum charge_manager_states {
     CHARGE_MANAGER_IDLE,
     CHARGE_MANAGER_PRE_CHARGING,
@@ -15,10 +18,27 @@ typedef enum charge_manager_states {
     CHARGE_MANAGER_MAX_STATES
 }charge_manager_states_t;
 
+/**
+ * @brief Charge manager response events
+ */
+enum response_events : unsigned int {
+    RESPONSE_EVENT_BATTERY_CONTROLLER_STARTED,
+    RESPONSE_EVENT_CHARGER_CONTROLLER_STARTED,
+    RESPONSE_EVENT_BATTERY_CONTROLLER_STOPPED,
+    RESPONSE_EVENT_CHARGER_CONTROLLER_STOPPED
+};
 
+/**
+ * @brief Charge Manager state machine class
+ */
 class ChargeManager : public FStateMachine {
 
     private:
+        /* Event object to store responses from controllers */
+        struct k_event _response_signal_evt;
+
+        /* State duration tracker */
+        int64_t state_timer = 0;
 
         /* Maximum number of states of the state machine */
         unsigned int ST_MAX_STATES = charge_manager_states::CHARGE_MANAGER_MAX_STATES;

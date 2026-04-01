@@ -21,10 +21,14 @@ typedef enum battery_controller_states {
  */
 class BatteryTelemetryEvent : public FSMEvent {
     public:
-        BatteryTelemetryEvent(battery_telemetry_t telemetry) : FSMEvent(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY),
-                                                                telemetry(telemetry){
+        BatteryTelemetryEvent(const battery_telemetry_t& telemetry)
+        : FSMEvent(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY),
+          telemetry(telemetry) {}
 
-        }
+        BatteryTelemetryEvent(battery_telemetry_t&& telemetry)
+        : FSMEvent(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY),
+          telemetry(std::move(telemetry)) {}
+          
         battery_telemetry_t telemetry;
 };
 
