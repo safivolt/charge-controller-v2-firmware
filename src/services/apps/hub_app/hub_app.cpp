@@ -7,6 +7,8 @@
 
 #include "fsm_signals.h"
 #include <battery_controller.h>
+#include <meter_controller.h>
+#include <charge_manager.h>
 
 LOG_MODULE_REGISTER(cc_hub_app, LOG_LEVEL_DBG);
 
@@ -30,6 +32,7 @@ fsm_error_t HubApp::init(){
     }
 
     subscribe_signal(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY);
+    subscribe_signal(cc_fsm_signals::FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY);
 
     return err;
 }
@@ -63,10 +66,19 @@ STATE_DEFINE(HubApp, Run, FSMEvent){
     safitalk_rx_ctx_t receive_ctx;
     unsigned int ret;
     const BatteryTelemetryEvent* _battery_telemetry_event = nullptr; 
+    const MeterTelemetryEvent* _meter_telemetry_event = nullptr;
+    start_charge_data_t _start_data;
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
-            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_START_CHARGING));
+            _start_data = {
+                .type = charge_type::CHARGE_TYPE_KWH,
+                .charge_time_ms = NULL,
+                .charge_kwh = 30.34,
+            };
+
+            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<ChargeStartEvent>(std::move(_start_data)));
+
             break;
         
         case FSM_EXIT_SIGNAL:
@@ -83,6 +95,18 @@ STATE_DEFINE(HubApp, Run, FSMEvent){
             _hub_data._battery_telemetry.telemetry = _battery_telemetry_event->telemetry;
             _hub_data._battery_telemetry.timestamp = k_uptime_get();
             
+            break;
+        
+        case FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY:
+            _meter_telemetry_event = static_cast<const MeterTelemetryEvent*>(ev);
+
+            if(_meter_telemetry_event == nullptr){
+                FSM_TRANS(hub_app_states::HUB_APP_ERROR);
+            }
+        
+            _hub_data._meter_telemetry.telemetry = _meter_telemetry_event->telemetry;
+            _hub_data._meter_telemetry.timestamp = k_uptime_get();
+
             break;
 
         case FSM_RUN_SIGNAL:
@@ -202,4 +226,6 @@ HubApp* HubApp::get_instance(){
 
 HubApp::~HubApp(){
     unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGER_CONTROLLER_GET_TELEMETRY);
+    unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY);
+
 }

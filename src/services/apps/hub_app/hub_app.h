@@ -7,6 +7,7 @@
 
 #include <safitalk_interface.h>
 #include <battery_interface.h>
+#include <meter_interface.h>
 
 
 enum hub_app_errors : unsigned int {
@@ -33,10 +34,19 @@ typedef struct battery_telemetry_data {
 }battery_telemetry_data_t;
 
 /**
+ * @brief Store meter telemetry data
+ */
+typedef struct meter_telemetry_data {
+    meter_telemetry_t telemetry;
+    int64_t timestamp;
+}meter_telemetry_data_t;
+
+/**
  * @brief Store data required by the hub
  */
 typedef struct hub_data{
     battery_telemetry_data_t _battery_telemetry;
+    meter_telemetry_data_t _meter_telemetry;
 }hub_data_t;
 
 /* Function callback to assist in getting frame data */

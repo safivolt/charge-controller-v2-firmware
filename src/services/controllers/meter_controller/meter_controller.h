@@ -2,6 +2,8 @@
 #define _CHARGER_CONTROLLER_METER_CONTROLLER_H
 
 #include "fsm.h"
+#include <fsm_signals.h>
+#include <meter_interface.h>
 
 typedef enum meter_controller_states {
     METER_CONTROLLER_IDLE,
@@ -11,11 +13,22 @@ typedef enum meter_controller_states {
     METER_CONTROLLER_MAX_STATES
 }meter_controller_states_t;
 
+/**
+ * @brief Event to transmit meter telemetry
+ */
+class MeterTelemetryEvent : public FSMEvent {
+    public:
+        MeterTelemetryEvent(meter_telemetry_t telemetry) : FSMEvent(cc_fsm_signals::FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY),
+          telemetry(telemetry) {}
 
+        meter_telemetry_t telemetry;
+};
 
 class MeterController : public FStateMachine {
 
     private:
+        /* Interface to communicate with an energy meter */
+        MeterInterface* _meter_interface = nullptr;
 
         /* maximum number of states of the state machine */
         unsigned int ST_MAX_STATES = meter_controller_states::METER_CONTROLLER_MAX_STATES;

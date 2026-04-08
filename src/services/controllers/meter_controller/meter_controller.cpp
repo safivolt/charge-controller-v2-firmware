@@ -1,6 +1,9 @@
 #include <zephyr/logging/log.h>
 
 #include <meter_controller.h>
+#include <mock_meter_interface.h>
+
+#include <event_dispatcher.h>
 
 LOG_MODULE_REGISTER(cc_meter_controller, LOG_LEVEL_DBG);
 
@@ -14,6 +17,12 @@ MeterController::MeterController(): FStateMachine(meter_controller_states::METER
 fsm_error_t MeterController::init(){
 
     fsm_error_t err = FStateMachine::init();
+
+    _meter_interface = MockMeterInterface::get_instance();
+
+    if(_meter_interface == nullptr){
+        return FSM_ERROR;
+    }
 
     return err;
 }
@@ -30,14 +39,23 @@ STATE_DEFINE(MeterController, Idle, FSMEvent){
             break;
         
         case FSM_EXIT_SIGNAL:
-            break;
 
         case FSM_RUN_SIGNAL:
+
+            if(_meter_interface->open() == METER_OK){
+                FSM_TRANS(meter_controller_states::METER_CONTROLLER_ACTIVE);
+                return;
+            }else{
+                FSM_TRANS(meter_controller_states::METER_CONTROLLER_ERROR);
+                return;
+            }
+
             break;
     };
 }
 
 STATE_DEFINE(MeterController, Active, FSMEvent){
+    meter_telemetry_t _meter_telemetry;
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
@@ -47,6 +65,12 @@ STATE_DEFINE(MeterController, Active, FSMEvent){
             break;
 
         case FSM_RUN_SIGNAL:
+            if(_meter_interface->get_telemetry(_meter_telemetry) == METER_OK){
+                FSMEventDispatcher::get_instance()->dispatch(std::make_shared<MeterTelemetryEvent>(std::move(_meter_telemetry)));
+            }else{
+                FSM_TRANS(meter_controller_states::METER_CONTROLLER_ERROR);
+                return;
+            }
             break;
     };
 }
@@ -61,6 +85,7 @@ STATE_DEFINE(MeterController, Done, FSMEvent){
             break;
 
         case FSM_RUN_SIGNAL:
+            FSM_TRANS(meter_controller_states::METER_CONTROLLER_IDLE);
             break;
     };
 }
@@ -75,6 +100,7 @@ STATE_DEFINE(MeterController, Error, FSMEvent){
             break;
 
         case FSM_RUN_SIGNAL:
+            FSM_TRANS(meter_controller_states::METER_CONTROLLER_IDLE);
             break;
     };
 }

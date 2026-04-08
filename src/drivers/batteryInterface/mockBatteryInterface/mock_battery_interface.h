@@ -20,7 +20,6 @@ class MockBatteryInterface : public BatteryInterface {
     protected:
         /**
          * @brief handles updating the charger SOC every 30 seconds
-         * 
          */
         struct k_work_delayable data_updater;
 

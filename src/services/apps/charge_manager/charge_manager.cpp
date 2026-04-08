@@ -1,8 +1,9 @@
 #include <zephyr/logging/log.h>
 
 #include <charge_manager.h>
-
 #include <event_dispatcher.h>
+
+#include <string.h>
 
 LOG_MODULE_REGISTER(cc_charge_manager, LOG_LEVEL_DBG);
 
@@ -31,6 +32,7 @@ fsm_error_t ChargeManager::init(){
     subscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGER_CONTROLLER_ERROR);
     subscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_START_CHARGING);
     subscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_STOP_CHARGING);
+    subscribe_signal(cc_fsm_signals::FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY);
 
     k_event_init(&_response_signal_evt);
 
@@ -44,14 +46,40 @@ fsm_error_t ChargeManager::run(){
 
 STATE_DEFINE(ChargeManager, Idle, FSMEvent){
 
+    const ChargeStartEvent* _charge_start_event = nullptr;
+    const MeterTelemetryEvent* _meter_telemetry_event = nullptr;
+
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
+            memset( (void*) &session_ctx, 0, sizeof(session_ctx));
             break;
         
         case FSM_EXIT_SIGNAL:
             break;
+
+        case FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY:
+
+            _meter_telemetry_event = static_cast<const MeterTelemetryEvent*>(ev);
+
+            if(_meter_telemetry_event == nullptr){
+                LOG_ERR("Failed to parse meter telemetry data");
+            }
+
+            _meter_telemetry = _meter_telemetry_event->telemetry;
+
+            break;
         
         case FSM_SIGNAL_CHARGE_MANAGER_START_CHARGING:
+
+            _charge_start_event = static_cast<const ChargeStartEvent*>(ev);
+
+            if(_charge_start_event == nullptr){
+                FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
+                return;
+            }
+            
+            session_ctx._start_charge_data = _charge_start_event->data;
+
             FSM_TRANS(charge_manager_states::CHARGE_MANAGER_PRE_CHARGING);
             break;
 
@@ -109,9 +137,13 @@ STATE_DEFINE(ChargeManager, PreCharging, FSMEvent){
 
 STATE_DEFINE(ChargeManager, Charging, FSMEvent){
 
+    const MeterTelemetryEvent* _meter_telemetry_event = nullptr;
+
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
             state_timer = k_uptime_get();
+            session_ctx.start_kwh = _meter_telemetry.kwh;
+
             break;
         
         case FSM_EXIT_SIGNAL:
@@ -126,17 +158,29 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
 
         case FSM_SIGNAL_CHARGER_CONTROLLER_GET_TELEMETRY:
             break;
+        
+        case FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY:
+
+            _meter_telemetry_event = static_cast<const MeterTelemetryEvent*>(ev);
+
+            if(_meter_telemetry_event == nullptr){
+                LOG_ERR("Failed to parse meter telemetry data");
+            }
+
+            _meter_telemetry = _meter_telemetry_event->telemetry;
+
+            if((_meter_telemetry.kwh - session_ctx.start_kwh) > session_ctx._start_charge_data.charge_kwh){
+                FSM_TRANS(charge_manager_states::CHARGE_MANAGER_POST_CHARGING);
+                return;
+            }
+
+            break;
 
         case FSM_SIGNAL_CHARGE_MANAGER_STOP_CHARGING:
             FSM_TRANS(charge_manager_states::CHARGE_MANAGER_POST_CHARGING);
             break;
 
         case FSM_RUN_SIGNAL:
-            /* Charge for a set period and time and stop */
-            if((k_uptime_get() - state_timer) >= CHARGE_CONTROLLER_MOCK_CHARGING_DURATION){
-                FSM_TRANS(charge_manager_states::CHARGE_MANAGER_POST_CHARGING);
-                return;
-            }
             break;
     };
 }
@@ -164,7 +208,7 @@ STATE_DEFINE(ChargeManager, PostCharging, FSMEvent){
             break;
 
         case FSM_SIGNAL_BATTERY_CONTROLLER_ERROR:
-            LOG_WRN("Received battery status");
+            LOG_ERR("Received battery controller error status");
             break;
 
         case FSM_RUN_SIGNAL:
@@ -238,5 +282,6 @@ ChargeManager::~ChargeManager(){
     unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGER_CONTROLLER_ERROR);
     unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_START_CHARGING);
     unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_STOP_CHARGING);
+    unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY);
 
 }

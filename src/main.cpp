@@ -9,6 +9,7 @@
 
 #include <battery_controller.h>
 #include <charger_controller.h>
+#include <meter_controller.h>
 #include <charge_manager.h>
 #include <hub_app.h>
 #include <device_uid.h>
@@ -40,6 +41,10 @@ int main(void)
 		LOG_ERR("Failed to start Charger Controller");
 	}
 
+	if(MeterController::get_instance()->init() != FSM_OK){
+		LOG_ERR("Failed to start Meter Controller");
+	}
+
 	if(ChargeManager::get_instance()->init() != FSM_OK){
 		LOG_ERR("Failed to start Charge Manager");
 	}
@@ -56,6 +61,10 @@ int main(void)
 
 		if(ChargerController::get_instance()->run() != FSM_OK){
 			LOG_ERR("Error running Charger Controller");
+		}
+
+		if(MeterController::get_instance()->run() != FSM_OK){
+			LOG_ERR("Error running Meter Controller");
 		}
 
 		if(ChargeManager::get_instance()->run() != FSM_OK){

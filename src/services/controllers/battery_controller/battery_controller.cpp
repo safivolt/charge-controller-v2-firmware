@@ -124,8 +124,6 @@ STATE_DEFINE(BatteryController, Done, FSMEvent){
         case FSM_ENTRY_SIGNAL:
             battery_interface->close();
             FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_STOPPED));
-              FSMEventDispatcher::get_instance()->dispatch(std::make_shared<BatteryControllerErrorEvent>(ctx.status));
-            break;
             break;
         
         case FSM_EXIT_SIGNAL:

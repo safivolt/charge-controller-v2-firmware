@@ -65,7 +65,7 @@ void MockBatteryInterface::update_telemetry(struct k_work *work){
 
     MockBatteryInterface::get_instance()->_mock_bms_telemetry.voltage = 84.00;
     MockBatteryInterface::get_instance()->_mock_bms_telemetry.current = 10.00;
-    MockBatteryInterface::get_instance()->_mock_bms_telemetry.cell_temp = 34.50;
+    MockBatteryInterface::get_instance()->_mock_bms_telemetry.cell_temp = -34.50;
     MockBatteryInterface::get_instance()->_mock_bms_telemetry.environment_temp = 25.43;
     MockBatteryInterface::get_instance()->_mock_bms_telemetry.warning_flag = 0;
     MockBatteryInterface::get_instance()->_mock_bms_telemetry.protection_flag = 0;

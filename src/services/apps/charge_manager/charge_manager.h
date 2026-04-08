@@ -5,6 +5,8 @@
 #include "fsm.h"
 #include <fsm_signals.h>
 
+#include <meter_controller.h>
+
 /**
  * @brief Charge Manager states
  */
@@ -29,6 +31,47 @@ enum response_events : unsigned int {
 };
 
 /**
+ * @brief Type of charging session
+ */
+typedef enum charge_type {
+    CHARGE_TYPE_TIME,
+    CHARGE_TYPE_KWH,
+}charge_type_t;
+
+/**
+ * @brief Data used to start a charging session
+ */
+typedef struct start_charge_data{
+    charge_type_t type;
+    int64_t charge_time_ms;
+    double charge_kwh;
+}start_charge_data_t;
+
+/**
+ * @brief Event to handle starting of a charging session
+ * 
+ */
+class ChargeStartEvent : public FSMEvent {
+
+    public: 
+        ChargeStartEvent(start_charge_data_t data) : FSMEvent(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_START_CHARGING),
+                                                    data(data)
+        {
+
+        }
+        
+        start_charge_data_t data;
+};
+
+/**
+ * @brief Store the context of a charging session
+ */
+typedef struct charge_session_ctx {
+    start_charge_data_t _start_charge_data;
+    double start_kwh;
+}charge_session_ctx_t;
+
+/**
  * @brief Charge Manager state machine class
  */
 class ChargeManager : public FStateMachine {
@@ -39,6 +82,12 @@ class ChargeManager : public FStateMachine {
 
         /* State duration tracker */
         int64_t state_timer = 0;
+
+        /* Context of current charging session */
+        charge_session_ctx_t session_ctx;
+
+        /* Meter telemetry data */
+        meter_telemetry_t _meter_telemetry;
 
         /* Maximum number of states of the state machine */
         unsigned int ST_MAX_STATES = charge_manager_states::CHARGE_MANAGER_MAX_STATES;
@@ -94,8 +143,5 @@ class ChargeManager : public FStateMachine {
         ~ChargeManager();
 
 };
-
-
-
 
 #endif //_CHARGE_CONTROLLER_CHARGE_MANAGER_H
