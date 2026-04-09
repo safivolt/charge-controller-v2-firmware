@@ -11,9 +11,35 @@ LOG_MODULE_REGISTER(cc_charge_manager, LOG_LEVEL_DBG);
 #define CHARGE_CONTROLLER_POSTCHARGING_WAIT_TIME 10000
 #define CHARGE_CONTROLLER_MOCK_CHARGING_DURATION 30000
 
+
+static const char* charge_manager_state_parser(unsigned int state){
+
+    switch(state){
+        case charge_manager_states::CHARGE_MANAGER_IDLE:
+            return "CHARGE_MANAGER_IDLE";
+        case charge_manager_states::CHARGE_MANAGER_PRE_CHARGING:
+            return "CHARGE_MANAGER_PRE_CHARGING";
+        case charge_manager_states::CHARGE_MANAGER_CHARGING:
+            return "CHARGE_MANAGER_CHARGING";
+        case charge_manager_states::CHARGE_MANAGER_POST_CHARGING:
+            return "CHARGE_MANAGER_POST_CHARGING";
+        case charge_manager_states::CHARGE_MANAGER_DONE:
+            return "CHARGE_MANAGER_DONE";
+        case charge_manager_states::CHARGE_MANAGER_ERROR:
+            return "CHARGE_MANAGER_ERROR";
+        default:
+            return "UNKNOWN_STATE";
+    };
+
+    return "UNKNOWN";
+}
+
 ChargeManager::ChargeManager(): FStateMachine(charge_manager_states::CHARGE_MANAGER_MAX_STATES,
                                                     charge_manager_states::CHARGE_MANAGER_IDLE,
-                                                    "CHARGE_MANAGER_FSM")
+                                                    "CHARGE_MANAGER_FSM",
+                                                    charge_manager_state_parser)
+                                                    
+
 {
 
 }
@@ -108,12 +134,10 @@ STATE_DEFINE(ChargeManager, PreCharging, FSMEvent){
 
         case FSM_SIGNAL_BATTERY_CONTROLLER_STARTED:
             k_event_post(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_BATTERY_CONTROLLER_STARTED));
-            LOG_INF("Battery started, flags now: 0x%x", k_event_test(&_response_signal_evt, UINT32_MAX));
             break;
 
         case FSM_SIGNAL_CHARGER_CONTROLLER_STARTED:
             k_event_post(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_CHARGER_CONTROLLER_STARTED));
-            LOG_INF("Charger started, flags now: 0x%x", k_event_test(&_response_signal_evt, UINT32_MAX));
             break;
 
         case FSM_RUN_SIGNAL:
@@ -199,12 +223,10 @@ STATE_DEFINE(ChargeManager, PostCharging, FSMEvent){
 
         case FSM_SIGNAL_BATTERY_CONTROLLER_STOPPED:
             k_event_post(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_BATTERY_CONTROLLER_STOPPED));
-            LOG_INF("Battery stopped, flags now: 0x%x", k_event_test(&_response_signal_evt, UINT32_MAX));
             break;
 
         case FSM_SIGNAL_CHARGER_CONTROLLER_STOPPED:
             k_event_post(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_CHARGER_CONTROLLER_STOPPED));
-            LOG_INF("Charger stopped, flags now: 0x%x", k_event_test(&_response_signal_evt, UINT32_MAX));
             break;
 
         case FSM_SIGNAL_BATTERY_CONTROLLER_ERROR:
@@ -240,7 +262,6 @@ STATE_DEFINE(ChargeManager, Done, FSMEvent){
             break;
 
         case FSM_RUN_SIGNAL:
-            LOG_WRN("Charging session done");
             FSM_TRANS(charge_manager_states::CHARGE_MANAGER_IDLE);
             break;
     };

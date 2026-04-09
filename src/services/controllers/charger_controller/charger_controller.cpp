@@ -10,9 +10,28 @@
 
 LOG_MODULE_REGISTER(cc_charger_controller, LOG_LEVEL_DBG);
 
+static const char* charger_controller_state_parser(unsigned int state){
+
+    switch(state){
+        case charger_controller_states::CHARGER_CONTROLLER_IDLE:
+            return "CHARGER_CONTROLLER_IDLE";
+        case charger_controller_states::CHARGER_CONTROLLER_ACTIVE:
+            return "CHARGER_CONTROLLER_ACTIVE";
+        case charger_controller_states::CHARGER_CONTROLLER_DONE:
+            return "CHARGER_CONTROLLER_DONE";
+        case charger_controller_states::CHARGER_CONTROLLER_ERROR:
+            return "CHARGER_CONTROLLER_ERROR";
+        default:
+            return "UNKNOWN_STATE";
+    };
+
+    return "UNKNOWN";
+}
+
 ChargerController::ChargerController() : FStateMachine(charger_controller_states::CHARGER_CONTROLLER_MAX_STATES,
                                                         charger_controller_states::CHARGER_CONTROLLER_IDLE,
-                                                        "CHARGER_CONTROLLER_FSM")
+                                                        "CHARGER_CONTROLLER_FSM",
+                                                    charger_controller_state_parser)
 {
 
 }

@@ -11,9 +11,30 @@
 
 LOG_MODULE_REGISTER(cc_bat_controller, LOG_LEVEL_DBG);
 
+static const char* battery_controller_state_parser(unsigned int state){
+
+    switch(state){
+        case battery_controller_states::BATTERY_CONTROLLER_IDLE:
+            return "BATTERY_CONTROLLER_IDLE";
+        case battery_controller_states::BATTERY_CONTROLLER_CONFIG:
+            return "BATTERY_CONTROLLER_CONFIG";
+        case battery_controller_states::BATTERY_CONTROLLER_ACTIVE:
+            return "BATTERY_CONTROLLER_ACTIVE";
+        case battery_controller_states::BATTERY_CONTROLLER_DONE:
+            return "BATTERY_CONTROLLER_DONE";
+        case battery_controller_states::BATTERY_CONTROLLER_ERROR:
+            return "BATTERY_CONTROLLER_ERROR";
+        default:
+            return "UNKNOWN_STATE";
+    };
+
+    return "UNKNOWN";
+}
+
 BatteryController::BatteryController(): FStateMachine(battery_controller_states::BATTERY_CONTROLLER_MAX_STATES,
                                                         battery_controller_states::BATTERY_CONTROLLER_IDLE,
-                                                        "BATTERY_CONTROLLER_FSM")
+                                                        "BATTERY_CONTROLLER_FSM",
+                                                    battery_controller_state_parser)
 {
 
 }

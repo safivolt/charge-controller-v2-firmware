@@ -12,9 +12,26 @@
 
 LOG_MODULE_REGISTER(cc_hub_app, LOG_LEVEL_DBG);
 
+static const char* hub_app_state_parser(unsigned int state){
+
+    switch(state){
+        case hub_app_states::HUB_APP_IDLE:
+            return "HUB_APP_IDLE";
+        case hub_app_states::HUB_APP_RUN:
+            return "HUB_APP_RUN";
+        case hub_app_states::HUB_APP_ERROR:
+            return "HUB_APP_ERROR";
+        default:
+            return "UNKNOWN_STATE";
+    };
+
+    return "UNKNOWN";
+}
+
 HubApp::HubApp() : FStateMachine(hub_app_states::HUB_APP_MAX_STATES,
                                     hub_app_states::HUB_APP_IDLE,
-                                    "HUB_APP_FSM")
+                                    "HUB_APP_FSM",
+                                    hub_app_state_parser)
 {
 
 }
@@ -73,7 +90,7 @@ STATE_DEFINE(HubApp, Run, FSMEvent){
         case FSM_ENTRY_SIGNAL:
             _start_data = {
                 .type = charge_type::CHARGE_TYPE_KWH,
-                .charge_time_ms = NULL,
+                .charge_time_ms = 0,
                 .charge_kwh = 30.34,
             };
 

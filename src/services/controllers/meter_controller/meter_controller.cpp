@@ -7,9 +7,28 @@
 
 LOG_MODULE_REGISTER(cc_meter_controller, LOG_LEVEL_DBG);
 
+static const char* meter_controller_state_parser(unsigned int state){
+
+    switch(state){
+        case meter_controller_states::METER_CONTROLLER_IDLE:
+            return "METER_CONTROLLER_IDLE";
+        case meter_controller_states::METER_CONTROLLER_ACTIVE:
+            return "METER_CONTROLLER_ACTIVE";
+        case meter_controller_states::METER_CONTROLLER_DONE:
+            return "METER_CONTROLLER_DONE";
+        case meter_controller_states::METER_CONTROLLER_ERROR:
+            return "METER_CONTROLLER_ERROR";
+        default:
+            return "UNKNOWN_STATE";
+    };
+
+    return "UNKNOWN";
+}
+
 MeterController::MeterController(): FStateMachine(meter_controller_states::METER_CONTROLLER_MAX_STATES,
                                                     meter_controller_states::METER_CONTROLLER_IDLE,
-                                                    "METER_CONTROLLER_FSM")
+                                                    "METER_CONTROLLER_FSM",
+                                                    meter_controller_state_parser)
 {
 
 }
