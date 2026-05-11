@@ -50,13 +50,34 @@ class EcobodaaBMS : public BatteryInterface {
         unsigned int get_battery_serial(char* buffer, uint8_t size);
 
     public:
-
+        /**
+         * @brief initialize the battery interface
+         * 
+         * @return unsigned int negative error code on failure, 0 on success
+         */
         unsigned int init() override;
 
+        /**
+         * @brief Read telemetry data from a battery
+         * 
+         * @param telemetry stores telemetry data retreived from the battery
+         * @return unsigned int negative error code on failure, 0 on success
+         */
         unsigned int read(battery_telemetry_t &telemetry) override;
 
+        /**
+         * @brief Write configurations to a battery
+         * 
+         * @param config configurations to write to the battery
+         * @return unsigned int negative error code on failure, 0 on success
+         */
         unsigned int write(battery_config_t config) override;
 
+        /**
+         * @brief Close connection to a negative interface
+         * 
+         * @return unsigned int  negative error code on failure, 0 on success
+         */
         unsigned int close() override;
 
         /**

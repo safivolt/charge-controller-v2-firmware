@@ -9,9 +9,12 @@
 
 #include <battery_controller.h>
 #include <charger_controller.h>
+#include <meter_controller.h>
+#include <charge_manager.h>
+#include <hub_app.h>
+#include <device_uid.h>
 
 LOG_MODULE_REGISTER(cc_main, LOG_LEVEL_DBG);
-
 
 int main(void)
 {	
@@ -27,6 +30,7 @@ int main(void)
 
 	printf("**********************************************************************\n");
 	printf("* Safivolt Charge Controller Booting on :  %s *\n", CONFIG_BOARD_TARGET);
+	printf("* UID: 0x%016" PRIX64 "                                            *\n",(long long unsigned int) get_device_uid);
 	printf("**********************************************************************\n");
 
 	if(BatteryController::get_instance()->init() != FSM_OK){
@@ -37,14 +41,38 @@ int main(void)
 		LOG_ERR("Failed to start Charger Controller");
 	}
 
+	if(MeterController::get_instance()->init() != FSM_OK){
+		LOG_ERR("Failed to start Meter Controller");
+	}
+
+	if(ChargeManager::get_instance()->init() != FSM_OK){
+		LOG_ERR("Failed to start Charge Manager");
+	}
+
+	if(HubApp::get_instance()->init() != FSM_OK){
+		LOG_ERR("Failed to start Hub App");
+	}
+
 	while(1){
 		
-		if(BatteryController::get_instance()->run() != FSM_OK){
+		if(BatteryController::get_instance()->run() != FSM_OK){ 
 			LOG_ERR("Error running Battery Controller");
 		}
 
 		if(ChargerController::get_instance()->run() != FSM_OK){
 			LOG_ERR("Error running Charger Controller");
+		}
+
+		if(MeterController::get_instance()->run() != FSM_OK){
+			LOG_ERR("Error running Meter Controller");
+		}
+
+		if(ChargeManager::get_instance()->run() != FSM_OK){
+			LOG_ERR("Error running Charge Manager");
+		}
+
+		if(HubApp::get_instance()->run() != FSM_OK){
+			LOG_ERR("Error running Hub App");
 		}
 
 		k_sleep(K_MSEC(100));

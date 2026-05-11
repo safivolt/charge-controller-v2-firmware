@@ -2,6 +2,7 @@
 
 #include <charger_controller.h>
 #include <ystech_charger.h>
+#include <mock_charger_interface.h>
 
 #include <event_dispatcher.h>
 
@@ -9,9 +10,28 @@
 
 LOG_MODULE_REGISTER(cc_charger_controller, LOG_LEVEL_DBG);
 
+static const char* charger_controller_state_parser(unsigned int state){
+
+    switch(state){
+        case charger_controller_states::CHARGER_CONTROLLER_IDLE:
+            return "CHARGER_CONTROLLER_IDLE";
+        case charger_controller_states::CHARGER_CONTROLLER_ACTIVE:
+            return "CHARGER_CONTROLLER_ACTIVE";
+        case charger_controller_states::CHARGER_CONTROLLER_DONE:
+            return "CHARGER_CONTROLLER_DONE";
+        case charger_controller_states::CHARGER_CONTROLLER_ERROR:
+            return "CHARGER_CONTROLLER_ERROR";
+        default:
+            return "UNKNOWN_STATE";
+    };
+
+    return "UNKNOWN";
+}
+
 ChargerController::ChargerController() : FStateMachine(charger_controller_states::CHARGER_CONTROLLER_MAX_STATES,
                                                         charger_controller_states::CHARGER_CONTROLLER_IDLE,
-                                                        "CHARGER_CONTROLLER_FSM")
+                                                        "CHARGER_CONTROLLER_FSM",
+                                                    charger_controller_state_parser)
 {
 
 }
@@ -20,7 +40,7 @@ fsm_error_t ChargerController::init(){
 
     fsm_error_t err = FStateMachine::init();
 
-    charger_interface = YstechCharger::get_instance();
+    charger_interface = MockChargerInterface::get_instance();
 
     if(charger_interface->open() != CHARGER_OK){
         LOG_ERR("Failed to open connection to charger");
@@ -83,7 +103,6 @@ STATE_DEFINE(ChargerController, Active, FSMEvent){
 
             break;
     };
-
 
 }
 

@@ -2,6 +2,7 @@
 
 #include <battery_controller.h>
 #include <ecobodaa_bms.h>
+#include <mock_battery_interface.h>
 
 #include <event_dispatcher.h>
 
@@ -10,9 +11,30 @@
 
 LOG_MODULE_REGISTER(cc_bat_controller, LOG_LEVEL_DBG);
 
+static const char* battery_controller_state_parser(unsigned int state){
+
+    switch(state){
+        case battery_controller_states::BATTERY_CONTROLLER_IDLE:
+            return "BATTERY_CONTROLLER_IDLE";
+        case battery_controller_states::BATTERY_CONTROLLER_CONFIG:
+            return "BATTERY_CONTROLLER_CONFIG";
+        case battery_controller_states::BATTERY_CONTROLLER_ACTIVE:
+            return "BATTERY_CONTROLLER_ACTIVE";
+        case battery_controller_states::BATTERY_CONTROLLER_DONE:
+            return "BATTERY_CONTROLLER_DONE";
+        case battery_controller_states::BATTERY_CONTROLLER_ERROR:
+            return "BATTERY_CONTROLLER_ERROR";
+        default:
+            return "UNKNOWN_STATE";
+    };
+
+    return "UNKNOWN";
+}
+
 BatteryController::BatteryController(): FStateMachine(battery_controller_states::BATTERY_CONTROLLER_MAX_STATES,
                                                         battery_controller_states::BATTERY_CONTROLLER_IDLE,
-                                                        "BATTERY_CONTROLLER_FSM")
+                                                        "BATTERY_CONTROLLER_FSM",
+                                                    battery_controller_state_parser)
 {
 
 }
@@ -21,7 +43,7 @@ fsm_error_t BatteryController::init(){
 
     fsm_error_t err = FStateMachine::init();
 
-    battery_interface = EcobodaaBMS::get_instance();
+    battery_interface = MockBatteryInterface::get_instance();
 
     subscribe_signal(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_START);
     subscribe_signal(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_STOP);
@@ -102,8 +124,9 @@ STATE_DEFINE(BatteryController, Active, FSMEvent){
 
             if(battery_interface->read(telemetry) == BATT_OK){
 
-                dump_battery_telemetry(&telemetry);                
-                FSMEventDispatcher::get_instance()->dispatch(std::make_shared<BatteryTelemetryEvent>(telemetry));
+                //dump_battery_telemetry(&telemetry);                
+                FSMEventDispatcher::get_instance()->dispatch(std::make_shared<BatteryTelemetryEvent>(std::move(telemetry)));
+
 
             }else{
                 ctx.status = battery_controller_status::BATTERY_CONTROLLER_ERROR_READ;
@@ -120,6 +143,7 @@ STATE_DEFINE(BatteryController, Done, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
+            battery_interface->close();
             FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_STOPPED));
             break;
         
@@ -137,6 +161,7 @@ STATE_DEFINE(BatteryController, Error, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
+            battery_interface->close();
             FSMEventDispatcher::get_instance()->dispatch(std::make_shared<BatteryControllerErrorEvent>(ctx.status));
             break;
         

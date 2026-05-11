@@ -1,33 +1,20 @@
-.. zephyr:code-sample:: hello_world
-   :name: Hello World
-
-   Print "Hello World" to the console.
+.. Safivolt:ChargeController:: v2-Firmware
+   :name: Charge Controller v2
 
 Overview
 ********
 
-A simple sample that can be used with any :ref:`supported board <boards>` and
-prints "Hello World" to the console.
+Application to control charging sessions for the safivolt e-bike charger
 
 Building and Running
 ********************
 
-This application can be built and executed on QEMU as follows:
+This application can be built and executed on  stm32f429zi  as follows:
 
 .. zephyr-app-commands::
-   :zephyr-app: samples/hello_world
+   :zephyr-app: charge-controller-v2-firmware
    :host-os: unix
-   :board: qemu_x86
+   :board: stm32f429zi
    :goals: run
    :compact:
 
-To build for another board, change "qemu_x86" above to that board's name.
-
-Sample Output
-=============
-
-.. code-block:: console
-
-    Hello World! x86
-
-Exit QEMU by pressing :kbd:`CTRL+A` :kbd:`x`.
