@@ -4,3 +4,9 @@
 [submodule "safi-talk"]
 	path = safi-talk
 	url = https://github.com/safivolt/safi-talk.git
+[submodule "Open-SAE-J1939"]
+	path = Open-SAE-J1939
+	url = https://github.com/DanielMartensson/Open-SAE-J1939.git
+[submodule "can_utils"]
+	path = can_utils
+	url = git@github.com:Geviton/can_utils.git

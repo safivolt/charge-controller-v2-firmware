@@ -22,11 +22,25 @@ add_subdirectory(src/drivers)
 add_subdirectory(src/drivers/bsp)
 add_subdirectory(src/drivers/ecobodaaBMS)
 add_subdirectory(src/drivers/phyInterface)
+
 add_subdirectory(src/drivers/batteryInterface)
+add_subdirectory(src/drivers/uart)
+
+# slcan_utils
+target_include_directories(app PRIVATE 
+    ${CMAKE_CURRENT_SOURCE_DIR}/can_utils/Inc
+)
+target_include_directories(app PRIVATE 
+    ${CMAKE_CURRENT_SOURCE_DIR}/slcan_utils
+)
+add_subdirectory(Open-SAE-J1939)
+add_subdirectory(src/drivers/mock_type6)
+
+
 add_subdirectory(src/drivers/batteryInterface/mockBatteryInterface)
 add_subdirectory(src/drivers/meterInterface)
 add_subdirectory(src/drivers/meterInterface/mockMeterInterface)
-add_subdirectory(src/drivers/uart)
+
 add_subdirectory(src/drivers/modbus)
 add_subdirectory(src/drivers/can)
 add_subdirectory(src/drivers/chargerInterface)
@@ -43,5 +57,6 @@ add_subdirectory(src/services/apps/hub_app)
 
 target_sources(app PRIVATE 
     src/main.cpp
+    slcan_utils/slcan_utils.c
 )
 

@@ -1,0 +1,162 @@
+#include "mock_type6.h"
+#include "zephyr/logging/log.h"
+
+#define BATT_CONTROLLER_SAE_ADDRESS 0XF5
+
+LOG_MODULE_REGISTER(cc_mocktype6, LOG_LEVEL_DBG);
+
+void print_proprietary_b(Proprietary_B *p_b)
+{
+	printf("p_b->pgn: %X\r\n", p_b->pgn);
+	printf("p_b->data: ");
+	for (int i = 0; i < 8; i++)
+	{
+		printf("%02X ", p_b->data[i]);
+	}
+	printf("\r\n");
+}
+
+void Callback_Function_Application_f(SAE_Application_Info sae_app_info)
+{
+	printf("Found SAE Application info:\r\n");
+	printf("sae_app_info.type: %d\r\n", sae_app_info.type);
+	if (sae_app_info.proprietary_b)
+		print_proprietary_b(sae_app_info.proprietary_b);
+
+    switch (sae_app_info.proprietary_b->pgn)
+    {
+    case PGN_BATTERY_SERIAL:
+        printf("Found BATTERY_SERIAL\r\n");
+        memcpy(MockType6BMS::get_instance()->bms_info.serial, sae_app_info.proprietary_b->data, 8);
+        break;
+    case PGN_BATTERY_MV:
+        printf("Found MV\r\n");
+        MockType6BMS::get_instance()->battery_telemetry.voltage = (double)((double)(get_uint32_lsb(sae_app_info.proprietary_b->data)))/1000.0;
+        break;
+    case PGN_BATTERY_MA:
+        printf("Found MA\r\n");
+        MockType6BMS::get_instance()->battery_telemetry.current = (double)((double)(get_uint32_lsb(sae_app_info.proprietary_b->data)))/1000.0;
+        break;
+    case PGN_BATTERY_TEMP_MAX:
+        printf("Found TEMP_MAX\r\n");
+        MockType6BMS::get_instance()->battery_telemetry.cell_temp = (double)((double)(get_uint32_lsb(sae_app_info.proprietary_b->data)))/10.0;
+        break;
+    case PGN_BATTERY_TEMP_MIN:
+        printf("Found TEMP_MIN\r\n");
+        MockType6BMS::get_instance()->battery_telemetry.environment_temp = (double)((double)(get_uint32_lsb(sae_app_info.proprietary_b->data)))/10.0;
+        break;
+    case PGN_BATTERY_WARNING_FLAGS:
+        printf("Found WARNING_FLAGS\r\n");
+        MockType6BMS::get_instance()->battery_telemetry.warning_flag = get_uint16_lsb(sae_app_info.proprietary_b->data);
+        break;
+    case PGN_BATTERY_PROTECTION_FLAGS:
+        printf("Found PROTECTION_FLAGS\r\n");
+        MockType6BMS::get_instance()->battery_telemetry.protection_flag = get_uint16_lsb(sae_app_info.proprietary_b->data);
+        break;
+    case PGN_BATTERY_FAULT_FLAGS:
+        printf("Found FAULT_FLAGS\r\n");
+        MockType6BMS::get_instance()->battery_telemetry.fault_status = get_uint16_lsb(sae_app_info.proprietary_b->data);
+        break;
+    case PGN_BATTERY_SOC:
+        printf("Found SOC\r\n");
+        MockType6BMS::get_instance()->battery_telemetry.soc = (double)(sae_app_info.proprietary_b->data[0]);
+        break;
+    case PGN_BATTERY_SOH:
+        printf("Found SOH\r\n");
+        MockType6BMS::get_instance()->battery_telemetry.soh = (double)(sae_app_info.proprietary_b->data[0]);
+        break;
+    
+    default:
+        break;
+    }
+}
+
+void open_sae_cb_delay(uint8_t delay_ms)
+{
+	k_sleep(K_MSEC((uint32_t)delay_ms));
+}
+
+void open_sae_cb_send(uint32_t ID, uint8_t DLC, uint8_t data[]) {
+    uint8_t tx_data[SLCAN_MAX_FRAME_LEN] = {0};
+	can_msg_t tmp;
+
+	tmp.dlc = DLC;
+	tmp.id.val = ID;
+	tmp.id.ide = CAN_ID_EXT_ENUM;
+	tmp.remote = CAN_RTR_DATA_ENUM;
+	memcpy(tmp.data, data, 8);
+
+    can_msg_to_slcan(&tmp, (char *)tx_data, SLCAN_MAX_FRAME_LEN);
+	MockType6BMS::get_instance()->uart_interface.write(tx_data, strlen((char *)tx_data));
+}
+
+void open_sae_cb_read(uint32_t* ID, uint8_t data[], bool* is_new_data) {
+	unsigned int ret = MockType6BMS::get_instance()->uart_interface.read(data, 8);
+    *is_new_data = false;
+
+    if (ret != PHY_ERROR_READ)
+    {
+        can_msg_t tmp;
+        int decode_ret = slcan_to_can_msg((char *)data, &tmp);
+
+        if (decode_ret == 0)
+        {
+            *ID = tmp.id.val;
+            memcpy(data, tmp.data, tmp.dlc);
+            *is_new_data = true;
+        }
+    }
+}
+
+unsigned int read_bms_pgn(uint32_t pgn, uint32_t sleep_ms)
+{
+    Open_SAE_J1939_Listen_For_Messages(&(MockType6BMS::get_instance()->j1939_dev));
+    SAE_J1939_Send_Request(&(MockType6BMS::get_instance()->j1939_dev), BMS_SAE_ADDRESS, pgn);
+    k_sleep(K_MSEC(sleep_ms));
+    return Open_SAE_J1939_Listen_For_Messages(&(MockType6BMS::get_instance()->j1939_dev));
+}
+
+MockType6BMS::MockType6BMS(const struct device *uart_dev): uart_interface((struct device *) uart_dev)
+{
+
+}
+
+unsigned int MockType6BMS::init()
+{
+    SAE_J1939_Set_Application_Callback_Function(Callback_Function_Application_f);
+    CAN_Set_Callback_Functions(open_sae_cb_send, open_sae_cb_read, NULL, open_sae_cb_delay);
+    j1939_dev.information_this_ECU.this_ECU_address = BATT_CONTROLLER_SAE_ADDRESS;
+    read_bms_pgn(PGN_BATTERY_SERIAL, 100);
+
+    return BATT_OK;
+}
+
+unsigned int MockType6BMS::read(battery_telemetry_t &telemetry)
+{
+    read_bms_pgn(PGN_BATTERY_MV, 100);
+    read_bms_pgn(PGN_BATTERY_MA, 100);
+    read_bms_pgn(PGN_BATTERY_TEMP_MAX, 100);
+    read_bms_pgn(PGN_BATTERY_TEMP_MIN, 100);
+    read_bms_pgn(PGN_BATTERY_WARNING_FLAGS, 100);
+    read_bms_pgn(PGN_BATTERY_PROTECTION_FLAGS, 100);
+    read_bms_pgn(PGN_BATTERY_FAULT_FLAGS, 100);
+    read_bms_pgn(PGN_BATTERY_SOC, 100);
+    read_bms_pgn(PGN_BATTERY_SOH, 100);
+    telemetry = battery_telemetry;
+    return BATT_OK;
+}
+
+unsigned int MockType6BMS::write(battery_config_t config){
+
+    return BATT_OK;
+}
+
+unsigned int MockType6BMS::close(){
+
+    return BATT_OK;
+}
+
+MockType6BMS* MockType6BMS::get_instance(){
+    static MockType6BMS mocktype6_bms(modbus_slave_uart_dev);
+    return &mocktype6_bms;
+}

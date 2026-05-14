@@ -18,3 +18,4 @@ This application can be built and executed on  stm32f429zi  as follows:
    :goals: run
    :compact:
 
+Use -DOPENSAE_J1939_TARGET_PLATFORM=INTERNAL_CALLBACK for OpenSAE
