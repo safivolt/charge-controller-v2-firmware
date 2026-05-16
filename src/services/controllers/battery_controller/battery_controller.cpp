@@ -82,6 +82,7 @@ STATE_DEFINE(BatteryController, Config, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
+            printf("Config entry signal triggered\r\n");
             ctx.status = battery_controller_status::BATTERY_CONTROLLER_OK;
             state_timer = k_uptime_get();
             break;
@@ -90,15 +91,26 @@ STATE_DEFINE(BatteryController, Config, FSMEvent){
             break;
 
         case FSM_RUN_SIGNAL:
+            printf("Config run signal triggered\r\n");
 
             if((k_uptime_get() - state_timer) >= BATTERY_CONTROLLER_STATE_WAIT_DURATION){
+                printf("Config run signal BATTERY_CONTROLLER_STATE_WAIT_DURATION elapsed\r\n");
                 ctx.status = battery_controller_status::BATTERY_CONTROLLER_ERROR_INIT;
                 FSM_TRANS(battery_controller_states::BATTERY_CONTROLLER_ERROR);
             }
+            else
+            {
+                printf("Config run signal BATTERY_CONTROLLER_STATE_WAIT_DURATION has not elapsed\r\n");
+            }
 
             if( battery_interface->init() == BATT_OK){
+                printf("Config battery init success\r\n");
                 FSM_TRANS(battery_controller_states::BATTERY_CONTROLLER_ACTIVE);
                 return;
+            }
+            else
+            {
+                printf("Config battery init fail\r\n");
             }
             break;
     };
@@ -111,6 +123,7 @@ STATE_DEFINE(BatteryController, Active, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
+            printf("Active run signal triggered\r\n");
             ctx.status = battery_controller_status::BATTERY_CONTROLLER_OK;
             FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_STARTED));
             break;

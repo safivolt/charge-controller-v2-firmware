@@ -34,6 +34,7 @@ target_include_directories(app PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/slcan_utils
 )
 add_subdirectory(Open-SAE-J1939)
+target_link_libraries(app PRIVATE opensaej1939)
 add_subdirectory(src/drivers/mock_type6)
 
 

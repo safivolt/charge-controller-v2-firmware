@@ -16,12 +16,17 @@ void print_proprietary_b(Proprietary_B *p_b)
 	printf("\r\n");
 }
 
-void Callback_Function_Application_f(SAE_Application_Info sae_app_info)
+extern "C" void Callback_Function_Application_f(SAE_Application_Info sae_app_info)
 {
 	printf("Found SAE Application info:\r\n");
 	printf("sae_app_info.type: %d\r\n", sae_app_info.type);
-	if (sae_app_info.proprietary_b)
+	if (sae_app_info.proprietary_b != NULL)
 		print_proprietary_b(sae_app_info.proprietary_b);
+    else if (sae_app_info.proprietary_b == NULL)
+    {
+        printf("Proprietary_b field is NULL\r\n");
+        return;
+    }
 
     switch (sae_app_info.proprietary_b->pgn)
     {
@@ -87,6 +92,7 @@ void open_sae_cb_send(uint32_t ID, uint8_t DLC, uint8_t data[]) {
 	memcpy(tmp.data, data, 8);
 
     can_msg_to_slcan(&tmp, (char *)tx_data, SLCAN_MAX_FRAME_LEN);
+    printf("open_sae_cb_send: %s\r\n", tx_data);
 	MockType6BMS::get_instance()->uart_interface.write(tx_data, strlen((char *)tx_data));
 }
 
@@ -106,10 +112,15 @@ void open_sae_cb_read(uint32_t* ID, uint8_t data[], bool* is_new_data) {
             *is_new_data = true;
         }
     }
+    else
+    {
+        printf("open_sae_cb_read: no read data\r\n");
+    }
 }
 
 unsigned int read_bms_pgn(uint32_t pgn, uint32_t sleep_ms)
 {
+    printf("Read bms_pgn called\r\n");
     Open_SAE_J1939_Listen_For_Messages(&(MockType6BMS::get_instance()->j1939_dev));
     SAE_J1939_Send_Request(&(MockType6BMS::get_instance()->j1939_dev), BMS_SAE_ADDRESS, pgn);
     k_sleep(K_MSEC(sleep_ms));
@@ -123,10 +134,15 @@ MockType6BMS::MockType6BMS(const struct device *uart_dev): uart_interface((struc
 
 unsigned int MockType6BMS::init()
 {
+    printf("MockType6BMS init\r\n");
     SAE_J1939_Set_Application_Callback_Function(Callback_Function_Application_f);
+    printf("MockType6BMS application callback function set\r\n");
     CAN_Set_Callback_Functions(open_sae_cb_send, open_sae_cb_read, NULL, open_sae_cb_delay);
+    printf("MockType6BMS static callback functions set\r\n");
     j1939_dev.information_this_ECU.this_ECU_address = BATT_CONTROLLER_SAE_ADDRESS;
+    printf("read bms pgn start\r\n");
     read_bms_pgn(PGN_BATTERY_SERIAL, 100);
+    printf("read bms pgn complete\r\n");
 
     return BATT_OK;
 }
