@@ -35,8 +35,8 @@ extern "C" void Callback_Function_Application_f(SAE_Application_Info sae_app_inf
         memcpy(MockType6BMS::get_instance()->bms_info.serial, sae_app_info.proprietary_b->data, 8);
         break;
     case PGN_BATTERY_MV:
-        printf("Found MV\r\n");
         MockType6BMS::get_instance()->battery_telemetry.voltage = (double)((double)(get_uint32_lsb(sae_app_info.proprietary_b->data)))/1000.0;
+        printf("Found Batt voltage: %f\r\n", MockType6BMS::get_instance()->battery_telemetry.voltage);
         break;
     case PGN_BATTERY_MA:
         printf("Found MA\r\n");
@@ -97,13 +97,14 @@ void open_sae_cb_send(uint32_t ID, uint8_t DLC, uint8_t data[]) {
 }
 
 void open_sae_cb_read(uint32_t* ID, uint8_t data[], bool* is_new_data) {
-	unsigned int ret = MockType6BMS::get_instance()->uart_interface.read(data, 8);
+    char slcan_frame[100] = {0};
+	unsigned int ret = MockType6BMS::get_instance()->uart_interface.read((uint8_t *)slcan_frame, 100);
     *is_new_data = false;
 
-    if (ret != PHY_ERROR_READ)
+    if (ret > 0)
     {
         can_msg_t tmp;
-        int decode_ret = slcan_to_can_msg((char *)data, &tmp);
+        int decode_ret = slcan_to_can_msg(slcan_frame, &tmp);
 
         if (decode_ret == 0)
         {
@@ -120,7 +121,6 @@ void open_sae_cb_read(uint32_t* ID, uint8_t data[], bool* is_new_data) {
 
 unsigned int read_bms_pgn(uint32_t pgn, uint32_t sleep_ms)
 {
-    printf("Read bms_pgn called\r\n");
     Open_SAE_J1939_Listen_For_Messages(&(MockType6BMS::get_instance()->j1939_dev));
     SAE_J1939_Send_Request(&(MockType6BMS::get_instance()->j1939_dev), BMS_SAE_ADDRESS, pgn);
     k_sleep(K_MSEC(sleep_ms));
@@ -135,11 +135,18 @@ MockType6BMS::MockType6BMS(const struct device *uart_dev): uart_interface((struc
 unsigned int MockType6BMS::init()
 {
     printf("MockType6BMS init\r\n");
+    if (uart_interface.open() != PHY_OK) {
+        printf("Uart interface init error\r\n");
+        return BATT_ERROR_INIT;
+    }
     SAE_J1939_Set_Application_Callback_Function(Callback_Function_Application_f);
     printf("MockType6BMS application callback function set\r\n");
     CAN_Set_Callback_Functions(open_sae_cb_send, open_sae_cb_read, NULL, open_sae_cb_delay);
     printf("MockType6BMS static callback functions set\r\n");
     j1939_dev.information_this_ECU.this_ECU_address = BATT_CONTROLLER_SAE_ADDRESS;
+    j1939_dev.from_other_ecu_proprietary.proprietary_B[0].pgn = PGN_BATTERY_MV;
+	j1939_dev.from_other_ecu_proprietary.proprietary_B[0].total_bytes = 8;
+	j1939_dev.from_other_ecu_proprietary.proprietary_B[0].from_ecu_address = BMS_SAE_ADDRESS;
     printf("read bms pgn start\r\n");
     read_bms_pgn(PGN_BATTERY_SERIAL, 100);
     printf("read bms pgn complete\r\n");
@@ -149,15 +156,15 @@ unsigned int MockType6BMS::init()
 
 unsigned int MockType6BMS::read(battery_telemetry_t &telemetry)
 {
-    read_bms_pgn(PGN_BATTERY_MV, 100);
-    read_bms_pgn(PGN_BATTERY_MA, 100);
-    read_bms_pgn(PGN_BATTERY_TEMP_MAX, 100);
-    read_bms_pgn(PGN_BATTERY_TEMP_MIN, 100);
-    read_bms_pgn(PGN_BATTERY_WARNING_FLAGS, 100);
-    read_bms_pgn(PGN_BATTERY_PROTECTION_FLAGS, 100);
-    read_bms_pgn(PGN_BATTERY_FAULT_FLAGS, 100);
-    read_bms_pgn(PGN_BATTERY_SOC, 100);
-    read_bms_pgn(PGN_BATTERY_SOH, 100);
+    read_bms_pgn(PGN_BATTERY_MV, 1000);
+    // read_bms_pgn(PGN_BATTERY_MA, 1000);
+    // read_bms_pgn(PGN_BATTERY_TEMP_MAX, 1000);
+    // read_bms_pgn(PGN_BATTERY_TEMP_MIN, 1000);
+    // read_bms_pgn(PGN_BATTERY_WARNING_FLAGS, 1000);
+    // read_bms_pgn(PGN_BATTERY_PROTECTION_FLAGS, 1000);
+    // read_bms_pgn(PGN_BATTERY_FAULT_FLAGS, 1000);
+    // read_bms_pgn(PGN_BATTERY_SOC, 1000);
+    // read_bms_pgn(PGN_BATTERY_SOH, 1000);
     telemetry = battery_telemetry;
     return BATT_OK;
 }

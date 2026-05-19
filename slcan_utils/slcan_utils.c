@@ -115,7 +115,7 @@ int can_msg_to_slcan(const can_msg_t *msg, char *out, uint32_t out_size)
             p += 2;
         }
     }
-
+    *p++ = '\r';
     *p = '\0';
 
     return 0;
