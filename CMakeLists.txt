@@ -33,11 +33,14 @@ target_include_directories(app PRIVATE
 target_include_directories(app PRIVATE 
     ${CMAKE_CURRENT_SOURCE_DIR}/slcan_utils
 )
-add_subdirectory(Open-SAE-J1939)
-target_link_libraries(app PRIVATE opensaej1939)
+
+# sae_j1939
+target_include_directories(app PRIVATE 
+    ${CMAKE_CURRENT_SOURCE_DIR}/sae_j1939_engine/sae_j1939/Inc
+    ${CMAKE_CURRENT_SOURCE_DIR}/sae_j1939_engine/Inc
+)
+
 add_subdirectory(src/drivers/mock_type6)
-
-
 add_subdirectory(src/drivers/batteryInterface/mockBatteryInterface)
 add_subdirectory(src/drivers/meterInterface)
 add_subdirectory(src/drivers/meterInterface/mockMeterInterface)
@@ -59,5 +62,12 @@ add_subdirectory(src/services/apps/hub_app)
 target_sources(app PRIVATE 
     src/main.cpp
     slcan_utils/slcan_utils.c
+    sae_j1939_engine/sae_j1939/Src/sae_j1939_acknowledgement.c
+    sae_j1939_engine/sae_j1939/Src/sae_j1939_id.c
+    sae_j1939_engine/sae_j1939/Src/sae_j1939_req.c
+    sae_j1939_engine/sae_j1939/Src/sae_j1939_utils.c
+    sae_j1939_engine/Src/sae_j1939_request_engine.c
+    sae_j1939_engine/Src/sae_j1939_acknowledgement_engine.c
+    sae_j1939_engine/Src/sae_j1939_engine.c
 )
 

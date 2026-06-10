@@ -1,8 +1,4 @@
 #include "slcan_utils.h"
-// #include <string.h>
-// #include <stdio.h>
-// #include <stddef.h>
-// #include <ctype.h>
 
 /*
  * SLCAN frame types:
@@ -13,8 +9,8 @@
  * Extended Remote: RIIIIIIII#LEN
  *
  * Example:
- * t1234DEADBEEF
- * T18FF50E5081122334455667788
+ * t1234DEADBEEF\r
+ * T18FF50E5081122334455667788\r
  */
 
 static int hex_char_to_val(char c)

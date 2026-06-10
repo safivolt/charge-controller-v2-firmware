@@ -5,11 +5,11 @@
 #include <stdio.h>
 #include "uart.h"
 #include "battery_interface.h"
-#include "Open_SAE_J1939.h"
 #include "bms_sae_pgn_spn_def.h"
 #include "bms_sae_pgn_spn_utils.h"
 #include "config.h"
 #include "slcan_utils.h"
+#include "sae_j1939_engine.h"
 
 class MockType6BMS: public BatteryInterface {
 
@@ -27,9 +27,9 @@ class MockType6BMS: public BatteryInterface {
 
     public:
         Uart uart_interface;
-        J1939 j1939_dev;
         battery_info_t bms_info;
         battery_telemetry_t battery_telemetry;
+        can_dev_t sae_j1939_dev;
 
         MockType6BMS(const struct device *uart_dev);
 

@@ -7,7 +7,6 @@
 #include <stddef.h>
 #include <ctype.h>
 #include "can_utils.h"
-// #include "hex_utils.h"
 
 #define SLCAN_MAX_FRAME_LEN 32
 
