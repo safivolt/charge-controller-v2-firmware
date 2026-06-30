@@ -13,6 +13,7 @@
 enum hub_app_errors : unsigned int {
     HUB_APP_OK,
     HUB_APP_ERROR_TRANSMIT_FAIL,
+    HUB_APP_ERROR_PARSING,
 };
 
 /**

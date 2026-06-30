@@ -12,7 +12,9 @@ add_subdirectory(FSM/dispatcher)
 
 add_subdirectory(safi-talk/hardwareInterface)
 add_subdirectory(safi-talk/hardwareInterface/zephyr/uart)
-add_subdirectory(safi-talk/ProtocolInterface)
+add_subdirectory(safi-talk/protocolInterface)
+add_subdirectory(safi-talk/dataInterface)
+add_subdirectory(safi-talk/common)
 
 add_subdirectory(src/utils/device_uid)
 # add_subdirectory(src/storage/hub_db)

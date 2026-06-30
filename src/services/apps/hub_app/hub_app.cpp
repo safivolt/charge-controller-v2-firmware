@@ -10,6 +10,8 @@
 #include <meter_controller.h>
 #include <charge_manager.h>
 
+#include <data_interface.h>
+
 LOG_MODULE_REGISTER(cc_hub_app, LOG_LEVEL_DBG);
 
 static const char* hub_app_state_parser(unsigned int state){
@@ -26,6 +28,20 @@ static const char* hub_app_state_parser(unsigned int state){
     };
 
     return "UNKNOWN";
+}
+
+static unsigned int _safitalk_to_charge_manager_charge_type(safitalk_charge_type_t type){
+
+    switch(type){
+        case safitalk_charge_type::CHARGE_TYPE_TIME:
+            return charge_type::CHARGE_TYPE_TIME;
+        case safitalk_charge_type::CHARGE_TYPE_KWH:
+            return charge_type::CHARGE_TYPE_KWH;
+        default:
+            break;
+    };
+
+    return 0XFF;
 }
 
 HubApp::HubApp() : FStateMachine(hub_app_states::HUB_APP_MAX_STATES,
@@ -199,6 +215,24 @@ unsigned int HubApp::_handle_charge_status_command(safitalk_rx_ctx_t ctx){
 unsigned int HubApp::_handle_start_charging_command(safitalk_rx_ctx_t ctx){
     
     /* Decode and emit event with the start charging data if any */
+    safitalk_data_packet_t data_pckt = {
+        .data = ctx.data,
+        .len = ctx.data_len
+    };
+
+    safitalk_start_charge_cmd_t cmd;
+
+    if(DataInterface::get_instance()->parse_charge_start_packet(data_pckt, cmd) != SAFITALK_DATA_OK){
+        return HUB_APP_ERROR_PARSING;
+    }
+
+    start_charge_data_t start_charge = {
+        .type = _safitalk_to_charge_manager_charge_type(cmd.type),
+        .charge_kwh = cmd.kwh / 100.0,
+        .charge_time_ms = cmd.duration_ms
+    };
+
+    FSMEventDispatcher::get_instance()->dispatch(std::make_shared<ChargeStartEvent>(start_charge));
 
     /* Send response to command */
     safitalk_cmd_ctx_t transmit_ctx = {
@@ -212,9 +246,7 @@ unsigned int HubApp::_handle_start_charging_command(safitalk_rx_ctx_t ctx){
         LOG_ERR("Failed to transmit start charging ack");
         return HUB_APP_ERROR_TRANSMIT_FAIL;
     }
-
-
-
+    
     return HUB_APP_OK;
 }
 
