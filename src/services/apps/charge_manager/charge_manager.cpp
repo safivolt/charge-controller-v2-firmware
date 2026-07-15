@@ -94,8 +94,14 @@ STATE_DEFINE(ChargeManager, Idle, FSMEvent){
             _meter_telemetry = _meter_telemetry_event->telemetry;
 
             break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_STOP_CHARGING:
+            LOG_WRN("Received stop charging signal while in idle state");
+            break;
         
         case FSM_SIGNAL_CHARGE_MANAGER_START_CHARGING:
+
+            LOG_DBG("Received start charging signal");
 
             _charge_start_event = static_cast<const ChargeStartEvent*>(ev);
 
@@ -105,6 +111,14 @@ STATE_DEFINE(ChargeManager, Idle, FSMEvent){
             }
             
             session_ctx._start_charge_data = _charge_start_event->data;
+
+            if(session_ctx._start_charge_data.type == charge_type::CHARGE_TYPE_KWH){
+                LOG_DBG("Starting charging session for %f kWh", session_ctx._start_charge_data.charge_kwh);
+            }else if(session_ctx._start_charge_data.type == charge_type::CHARGE_TYPE_TIME){
+                LOG_DBG("Starting charging session for %lld ms", session_ctx._start_charge_data.charge_time_ms);
+            }else{
+                LOG_ERR("Invalid charge type"); 
+            }
 
             FSM_TRANS(charge_manager_states::CHARGE_MANAGER_PRE_CHARGING);
             break;
@@ -164,9 +178,12 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
     const MeterTelemetryEvent* _meter_telemetry_event = nullptr;
 
     switch(ev->sig){
+
         case FSM_ENTRY_SIGNAL:
             state_timer = k_uptime_get();
             session_ctx.start_kwh = _meter_telemetry.kwh;
+
+            LOG_DBG("Starting charging session at %f kWh", session_ctx.start_kwh);
 
             break;
         
@@ -182,6 +199,11 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
 
         case FSM_SIGNAL_CHARGER_CONTROLLER_GET_TELEMETRY:
             break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_STOP_CHARGING:
+            LOG_WRN("Received stop charging signal");
+            FSM_TRANS(charge_manager_states::CHARGE_MANAGER_POST_CHARGING);
+            return;
         
         case FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY:
 
@@ -193,18 +215,25 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
 
             _meter_telemetry = _meter_telemetry_event->telemetry;
 
-            if((_meter_telemetry.kwh - session_ctx.start_kwh) > session_ctx._start_charge_data.charge_kwh){
-                FSM_TRANS(charge_manager_states::CHARGE_MANAGER_POST_CHARGING);
-                return;
+            if(session_ctx._start_charge_data.type == charge_type::CHARGE_TYPE_KWH){
+                LOG_DBG("Charging session progress: %f kWh / %f kWh", (_meter_telemetry.kwh - session_ctx.start_kwh), session_ctx._start_charge_data.charge_kwh);
+
+                if((_meter_telemetry.kwh - session_ctx.start_kwh) > session_ctx._start_charge_data.charge_kwh){
+                    FSM_TRANS(charge_manager_states::CHARGE_MANAGER_POST_CHARGING);
+                    return;
+                }
             }
 
             break;
 
-        case FSM_SIGNAL_CHARGE_MANAGER_STOP_CHARGING:
-            FSM_TRANS(charge_manager_states::CHARGE_MANAGER_POST_CHARGING);
-            break;
-
         case FSM_RUN_SIGNAL:
+            
+            if(session_ctx._start_charge_data.type == charge_type::CHARGE_TYPE_TIME){
+                if((k_uptime_get() - state_timer) >= (int64_t) session_ctx._start_charge_data.charge_time_ms){
+                    FSM_TRANS(charge_manager_states::CHARGE_MANAGER_POST_CHARGING);
+                    return;
+                }
+            }
             break;
     };
 }

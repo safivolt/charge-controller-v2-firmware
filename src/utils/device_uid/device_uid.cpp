@@ -1,18 +1,21 @@
 #include <device_uid.h>
+#include <zephyr/logging/log.h>
 
-uint64_t get_device_uid(){
+LOG_MODULE_REGISTER(util_device_uid, LOG_LEVEL_DBG);
 
-    uint8_t uid[8];
+uint64_t cc_get_device_uid(){
 
-    if(hwinfo_get_device_eui64(uid) != 0){
-        return 0;
-    }
+    // uint8_t uid[8];
 
-    uint64_t value = 0;
+    // if(hwinfo_get_device_id(uid, 8) < 0){
+    //     return 0;
+    // }
 
-    for (int i = 0; i < 8; i++) {
-        value |= ((uint64_t)uid[i]) << (8 * (7 - i));
-    }
+    // uint64_t value = 0x00;
 
-    return value;
+    // for (int i = 0; i < 8; i++) {
+    //     value |= ((uint64_t)uid[i]) << (8 * (7 - i));
+    // }
+
+    return 1;
 }

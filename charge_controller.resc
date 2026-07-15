@@ -1,0 +1,33 @@
+:Name : charger_controller
+:Descriptionm : This is a renode script to emulate the charge-controller firmware
+
+using sysbus
+
+:Create a charge-controller machine
+$name?="charger_controller"
+$root?=.
+mach create $name 
+
+:Load an stm32f429 platform to be used for development
+machine LoadPlatformDescription @platforms/cpus/stm32f429.repl
+
+:Load the charge-controller fimrware
+$bin?=@build/zephyr/zephyr.elf
+
+:Configure a serial console on usart3 to enable logging
+showAnalyzer sysbus.usart3
+
+:Create a virtual safitalk interface on the host machine
+emulation CreateUartPtyTerminal "term" "/tmp/safitalk"
+
+:Connect charge controller safitalk port (uart8) to the virtual interface
+connector Connect sysbus.uart4 term
+
+sysbus LoadELF $bin
+
+start
+
+
+
+
+

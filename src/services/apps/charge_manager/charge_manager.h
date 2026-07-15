@@ -43,7 +43,7 @@ typedef enum charge_type {
  */
 typedef struct start_charge_data{
     charge_type_t type;
-    int64_t charge_time_ms;
+    uint64_t charge_time_ms;
     double charge_kwh;
 }start_charge_data_t;
 
