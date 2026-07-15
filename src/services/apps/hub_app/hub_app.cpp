@@ -12,6 +12,8 @@
 
 #include <data_interface.h>
 
+#include <stdio.h>
+
 LOG_MODULE_REGISTER(cc_hub_app, LOG_LEVEL_DBG);
 
 static const char* hub_app_state_parser(unsigned int state){
@@ -33,9 +35,9 @@ static const char* hub_app_state_parser(unsigned int state){
 static unsigned int _safitalk_to_charge_manager_charge_type(safitalk_charge_type_t type){
 
     switch(type){
-        case safitalk_charge_type::CHARGE_TYPE_TIME:
+        case safitalk_charge_type::SAFITALK_CHARGE_TYPE_TIME:
             return charge_type::CHARGE_TYPE_TIME;
-        case safitalk_charge_type::CHARGE_TYPE_KWH:
+        case safitalk_charge_type::SAFITALK_CHARGE_TYPE_KWH:
             return charge_type::CHARGE_TYPE_KWH;
         default:
             break;
@@ -56,7 +58,7 @@ fsm_error_t HubApp::init(){
 
     fsm_error_t err = FStateMachine::init();
 
-    _device_uid = get_device_uid();
+    _device_uid = cc_get_device_uid();
 
     _safitalk = SafiTalkInterface::get_instance();
 
@@ -100,17 +102,9 @@ STATE_DEFINE(HubApp, Run, FSMEvent){
     unsigned int ret;
     const BatteryTelemetryEvent* _battery_telemetry_event = nullptr; 
     const MeterTelemetryEvent* _meter_telemetry_event = nullptr;
-    start_charge_data_t _start_data;
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
-            _start_data = {
-                .type = charge_type::CHARGE_TYPE_KWH,
-                .charge_time_ms = 0,
-                .charge_kwh = 30.34,
-            };
-
-            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<ChargeStartEvent>(std::move(_start_data)));
 
             break;
         
@@ -153,6 +147,7 @@ STATE_DEFINE(HubApp, Run, FSMEvent){
                     return;
                 }
 
+                LOG_DBG("[RX], op: %d, device_uid: 0x%016" PRIX64 ", session_uid: 0x%016" PRIX64 ", data_len: %d\t", receive_ctx.op, receive_ctx.device_uid, receive_ctx.session_uid, receive_ctx.data_len);
                 /* Validate the serial of the received message */
                 if(receive_ctx.device_uid != _device_uid){
                     return;
@@ -198,11 +193,61 @@ STATE_DEFINE(HubApp, Error, FSMEvent){
 
 unsigned int HubApp::ack_frame(packet_callback_t cb){
 
-
+    
     return HUB_APP_OK;
 }
 
+static safitalk_data_packet_t heartbeat_tx_pckt;
+
 unsigned int HubApp::_handle_heartbeat_comand(safitalk_rx_ctx_t ctx){
+
+    safitalk_heartbeat_telemetry_t telemetry = {
+        .firmware_version_major = FW_VERSION_MAJOR,
+        .firmware_version_minor = FW_VERSION_MINOR,
+        .firmware_version_patch = FW_VERSION_PATCH,
+        .is_charging = (uint8_t) true,
+        .battery_voltage_mv =  (uint32_t) _hub_data._battery_telemetry.telemetry.voltage *1000,
+        .battery_current_ma = (uint32_t) _hub_data._battery_telemetry.telemetry.current *1000,
+        .battery_soc = (uint32_t) _hub_data._battery_telemetry.telemetry.soc,
+        .battery_soh = (uint32_t) _hub_data._battery_telemetry.telemetry.soh,
+        .battery_cell_temp_c =(uint32_t) _hub_data._battery_telemetry.telemetry.cell_temp,
+        .battery_env_temp_c = (uint32_t) _hub_data._battery_telemetry.telemetry.environment_temp,
+        .meter_voltage_mv = (uint32_t) _hub_data._meter_telemetry.telemetry.voltage *1000,
+        .meter_current_ma = (uint32_t) _hub_data._meter_telemetry.telemetry.current *1000,
+        .meter_kwh = (uint32_t) _hub_data._meter_telemetry.telemetry.kwh,
+        .meter_power_factor = (uint32_t) _hub_data._meter_telemetry.telemetry.power_factor,
+
+    };
+
+
+        if(DataInterface::get_instance()->create_heartbeat_packet(telemetry, heartbeat_tx_pckt) != SAFITALK_DATA_OK){
+            FSM_TRANS(hub_app_states::HUB_APP_ERROR);
+        }
+
+        safitalk_tx_callback cb = [](uint8_t* data, uint8_t &len)->unsigned int {
+
+           
+            memcpy(data, heartbeat_tx_pckt.data, heartbeat_tx_pckt.len);
+            len = heartbeat_tx_pckt.len;
+
+
+            return SAFITALK_OK;
+        };
+
+
+
+    /* Send response to command */
+    safitalk_cmd_ctx_t transmit_ctx = {
+        .command = safitalk_commands::SAFITALK_CMD_ACK,
+        .device_uid = cc_get_device_uid(),
+        .session_uid = ctx.session_uid,
+        .tx_cb = cb,
+    };
+
+    if (_safitalk->transmit_frame(transmit_ctx) != SAFITALK_OK){
+        LOG_ERR("Failed to transmit heartbeat ack");
+        return HUB_APP_ERROR_TRANSMIT_FAIL;
+    }
     
     return HUB_APP_OK;
 }
@@ -215,11 +260,13 @@ unsigned int HubApp::_handle_charge_status_command(safitalk_rx_ctx_t ctx){
 unsigned int HubApp::_handle_start_charging_command(safitalk_rx_ctx_t ctx){
     
     /* Decode and emit event with the start charging data if any */
-    safitalk_data_packet_t data_pckt = {
-        .data = ctx.data,
-        .len = ctx.data_len
-    };
+    safitalk_data_packet_t data_pckt;
 
+    memset(data_pckt.data, 0, sizeof(safitalk_data_packet_t));
+    memcpy(data_pckt.data, ctx.data, ctx.data_len);
+
+    data_pckt.len = ctx.data_len;
+    
     safitalk_start_charge_cmd_t cmd;
 
     if(DataInterface::get_instance()->parse_charge_start_packet(data_pckt, cmd) != SAFITALK_DATA_OK){
@@ -227,17 +274,18 @@ unsigned int HubApp::_handle_start_charging_command(safitalk_rx_ctx_t ctx){
     }
 
     start_charge_data_t start_charge = {
-        .type = _safitalk_to_charge_manager_charge_type(cmd.type),
-        .charge_kwh = cmd.kwh / 100.0,
-        .charge_time_ms = cmd.duration_ms
+        .type =  (charge_type_t)_safitalk_to_charge_manager_charge_type(cmd.type),
+        .charge_time_ms = cmd.duration_ms,
+        .charge_kwh = (double) cmd.kwh / 100.0,
     };
 
-    FSMEventDispatcher::get_instance()->dispatch(std::make_shared<ChargeStartEvent>(start_charge));
+    /* Dispatch a start charging event */
+    FSMEventDispatcher::get_instance()->dispatch(std::make_shared<ChargeStartEvent>(std::move(start_charge)));
 
     /* Send response to command */
     safitalk_cmd_ctx_t transmit_ctx = {
         .command = safitalk_commands::SAFITALK_CMD_ACK,
-        .device_uid = get_device_uid(),
+        .device_uid = cc_get_device_uid(),
         .session_uid = ctx.session_uid,
         .tx_cb = nullptr,
     };
@@ -252,16 +300,19 @@ unsigned int HubApp::_handle_start_charging_command(safitalk_rx_ctx_t ctx){
 
 unsigned int HubApp::_handle_stop_charging_command(safitalk_rx_ctx_t ctx){
 
+    /* Dispatch a stop charging event */
+    FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(FSM_SIGNAL_CHARGE_MANAGER_STOP_CHARGING));
+
      /* Send response to command */
     safitalk_cmd_ctx_t transmit_ctx = {
         .command = safitalk_commands::SAFITALK_CMD_ACK,
-        .device_uid = get_device_uid(),
+        .device_uid = cc_get_device_uid(),
         .session_uid = ctx.session_uid,
         .tx_cb = nullptr,
     };
 
     if (_safitalk->transmit_frame(transmit_ctx) != SAFITALK_OK){
-        LOG_ERR("Failed to transmit start charging ack");
+        LOG_ERR("Failed to transmit stop charging ack");
         return HUB_APP_ERROR_TRANSMIT_FAIL;
     }
 

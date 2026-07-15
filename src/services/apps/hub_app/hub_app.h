@@ -8,6 +8,7 @@
 #include <safitalk_interface.h>
 #include <battery_interface.h>
 #include <meter_interface.h>
+#include <data_interface.h>
 
 
 enum hub_app_errors : unsigned int {

@@ -64,11 +64,11 @@ unsigned int Uart::read(uint8_t *data_buffer, uint16_t data_length) {
    memset(data_buffer, 0, data_length);
    memcpy( (char *) data_buffer,  (char *) this->rx_buffer, this->rx_buffer_index);
 
-//    for(int i = 0; i < this->rx_buffer_index; i++){
-//         LOG_WRN(" HEX : %02X ", this->rx_buffer[i]);
-//    }
+   unsigned int  bytes_read = this->rx_buffer_index;
 
-    return this->rx_buffer_index;
+   clear_rx_buffer();
+
+    return bytes_read;
 }
 
 bool Uart::rx_available() {
