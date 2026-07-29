@@ -2,20 +2,63 @@
 
 cmake_minimum_required(VERSION 3.20.0)
 
-find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 
+#
 # Firmware Semantic Version
-project(charge-controller
-    VERSION 1.0.3
+# Single source of truth
+#
+
+set(FW_VERSION_MAJOR 1)
+set(FW_VERSION_MINOR 0)
+set(FW_VERSION_PATCH 9)
+
+set(FW_VERSION
+    "${FW_VERSION_MAJOR}.${FW_VERSION_MINOR}.${FW_VERSION_PATCH}+0"
 )
 
-# Expose the firmware version to C/C++
+
+#
+# Generate MCUboot signing configuration
+#
+
+configure_file(
+    ${CMAKE_CURRENT_SOURCE_DIR}/version.conf.in
+    ${CMAKE_BINARY_DIR}/version.conf
+    @ONLY
+)
+
+
+#
+# Inject generated config before Zephyr initialization
+#
+
+set(CONF_FILE
+    ${CMAKE_CURRENT_SOURCE_DIR}/prj.conf
+    ${CMAKE_BINARY_DIR}/version.conf
+)
+
+
+#
+# Zephyr initializes the ARM toolchain here
+#
+
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+
+project(charge-controller)
+
+
+#
+# Export firmware version to C/C++
+#
+
 add_compile_definitions(
     ZEPHYR_BUILD
-    FW_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
-    FW_VERSION_MINOR=${PROJECT_VERSION_MINOR}
-    FW_VERSION_PATCH=${PROJECT_VERSION_PATCH}
-    FW_VERSION_STRING="${PROJECT_VERSION}"
+
+    FW_VERSION_MAJOR=${FW_VERSION_MAJOR}
+    FW_VERSION_MINOR=${FW_VERSION_MINOR}
+    FW_VERSION_PATCH=${FW_VERSION_PATCH}
+
+    FW_VERSION_STRING="${FW_VERSION}"
 )
 
 
@@ -57,5 +100,9 @@ add_subdirectory(src/services/apps/hub_app)
 
 target_sources(app PRIVATE 
     src/main.cpp
+   
 )
+
+# If you need mcuboot utilities
+zephyr_library_link_libraries(MCUBOOT_BOOTUTIL)
 
