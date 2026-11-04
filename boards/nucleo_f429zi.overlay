@@ -25,10 +25,7 @@
 	status = "okay";
 };
 
-/* boot.overlay — grow mcuboot partition from 32K to 64K */
-&boot_partition {
-	reg = <0x00000000 DT_SIZE_K(64)>;
-};
+
 
  / {
 	aliases {
@@ -38,10 +35,5 @@
 
 	};
 
-	/**
-	 This section is used to test the bootloader by
-	 flashing code directly to slot 1, please comment if this is not your intention  */
-	chosen {
-        	zephyr,code-partition = &slot1_partition;
-    	};
+
 };
