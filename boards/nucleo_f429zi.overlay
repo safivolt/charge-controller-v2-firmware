@@ -40,8 +40,9 @@
 
 	/**
 	 This section is used to test the bootloader by
-	 flashing code directly to slot 1, please comment if this is not your intention  */
+	 flashing code directly to slot 1, please comment if this is not your intention  
 	chosen {
         	zephyr,code-partition = &slot1_partition;
     	};
+	*/
 };

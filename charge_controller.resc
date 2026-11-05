@@ -1,33 +1,53 @@
 :Name : charger_controller
-:Descriptionm : This is a renode script to emulate the charge-controller firmware
+:Description : Renode script to emulate the charge-controller firmware (MCUboot + Zephyr app)
 
 using sysbus
 
 :Create a charge-controller machine
 $name?="charger_controller"
 $root?=.
-mach create $name 
+mach create $name
 
 :Load an stm32f429 platform to be used for development
 machine LoadPlatformDescription @platforms/cpus/stm32f429.repl
 
-:Load the charge-controller fimrware
-$bin?=@build/zephyr/zephyr.elf
+:--- Firmware images ---
+:MCUboot ELF (partition@0, 64 KB at 0x08000000)
+$boot_elf?=@bootloader/bootloader.elf
+
+:Signed app image for slot0 (partition@20000, 256 KB)
+$app_bin?=@build/zephyr/zephyr.signed.bin
+
+:Upgrade image for slot1 (partition@60000, 256 KB), padded and with trailer
+$slot1_bin?=@build/zephyr/zephyr.signed.bin
+
+:--- Flash addresses (flash base 0x08000000 + partition offset) ---
+$slot0_addr?=0x08020000
+$slot1_addr?=0x08060000
 
 :Configure a serial console on usart3 to enable logging
 showAnalyzer sysbus.usart3
 
 :Create a virtual safitalk interface on the host machine
 emulation CreateUartPtyTerminal "term" "/tmp/safitalk"
-
-:Connect charge controller safitalk port (uart8) to the virtual interface
 connector Connect sysbus.uart4 term
 
-sysbus LoadELF $bin
+:Macros to provision the slots
+macro load_slot0
+"""
+sysbus LoadBinary $app_bin $slot0_addr
+"""
+
+macro load_slot1
+"""
+sysbus LoadBinary $slot1_bin $slot1_addr
+"""
+
+:Load MCUboot (sets the reset vector), then provision slot0
+sysbus LoadELF $boot_elf
+runMacro $load_slot0
+
+:Uncomment to provision slot1 and test an upgrade
+:runMacro $load_slot1
 
 start
-
-
-
-
-
