@@ -1,0 +1,568 @@
+#include <zephyr/logging/log.h>
+#include <zephyr/kernel.h>
+
+#include <inttypes.h>
+#include <math.h>
+#include <zephyr/sys/printk.h>
+
+#include <display_manager.h>
+#include <display_ui.h>
+#include <device_uid.h>
+#include <meter_controller.h>
+#include <battery_controller.h>
+#include <charge_manager.h>
+
+LOG_MODULE_REGISTER(cc_display_manager, LOG_LEVEL_DBG);
+
+#define SUPPORT_PHONE_NUMBER "+254 719 881 926"
+
+/* Battery bars on the charging pages */
+#define DISPLAY_MANAGER_BATTERY_BARS 5
+#define CHARGING_PRICE_PER_KWH 50.00
+
+
+/* Signals the display manager listens to */
+static const cc_fsm_signals display_manager_signals[] = {
+    cc_fsm_signals::FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY,
+    cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY,
+    cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED,
+    cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED,
+    cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR,
+    cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA,
+};
+
+static const char* display_manager_state_parser(unsigned int state){
+
+    switch(state){
+        case display_manager_states::DISPLAY_MANAGER_WELCOME:
+            return "DISPLAY_MANAGER_WELCOME";
+        case display_manager_states::DISPLAY_MANAGER_HOME_PAGE:
+            return "DISPLAY_MANAGER_HOME_PAGE";
+        case display_manager_states::DISPLAY_MANAGER_CHARGING_PAGE:
+            return "DISPLAY_MANAGER_CHARGING_PAGE";
+        case display_manager_states::DISPLAY_MANAGER_CHARGE_COMPLETE_PAGE:
+            return "DISPLAY_MANAGER_CHARGE_COMPLETE_PAGE";
+        case display_manager_states::DISPLAY_MANAGER_ERROR_PAGE:
+            return "DISPLAY_MANAGER_ERROR_PAGE";
+        case display_manager_states::DISPLAY_MANAGER_FIRMWARE_UPDATE_PAGE:
+            return "DISPLAY_MANAGER_FIRMWARE_UPDATE_PAGE";
+        default:
+            return "UNKNOWN_STATE";
+    };
+
+    return "UNKNOWN";
+}
+
+DisplayManager::DisplayManager() : FStateMachine(display_manager_states::DISPLAY_MANAGER_MAX_STATES,
+                                                display_manager_states::DISPLAY_MANAGER_WELCOME,
+                                                "DISPLAY_MANAGER_FSM",
+                                                display_manager_state_parser)
+{
+
+}
+
+fsm_error_t DisplayManager::init(){
+
+    fsm_error_t err = FStateMachine::init();
+
+    if(display_ui_init() != 0){
+        _display_ready = false;
+        return FSM_ERROR;
+    }
+
+    _display_ready = true;
+    _price_kwh = CHARGING_PRICE_PER_KWH;
+
+    set_support_phone(SUPPORT_PHONE_NUMBER);
+
+    /* Show only the 8 least significant hex digits (low 32 bits) of the UID */
+    snprintk(_serial, sizeof(_serial), "%08" PRIX32, (uint32_t) cc_get_device_uid());
+    snprintk(_fw_version, sizeof(_fw_version), "v%d.%d.%d",
+             FW_VERSION_MAJOR, FW_VERSION_MINOR, FW_VERSION_PATCH);
+
+    for(cc_fsm_signals sig : display_manager_signals){
+        subscribe_signal(sig);
+    }
+
+    return err;
+}
+
+fsm_error_t DisplayManager::run(){
+
+    /* No panel, nothing to draw: LVGL has no display to render to */
+    if(!_display_ready){
+        return FSM_OK;
+    }
+
+    return FStateMachine::run();
+}
+
+void DisplayManager::set_support_phone(const std::string& phone){
+    _support_phone = phone;
+}
+
+void DisplayManager::show_firmware_update(const std::string& current_version,
+                                          const std::string& new_version, uint32_t countdown_s){
+
+    /* Keep the countdown in uint32 milliseconds (~49 days) */
+    const uint32_t max_s = UINT32_MAX / 1000U;
+
+    _fw_update_current = current_version.empty() ? std::string(_fw_version) : current_version;
+    _fw_update_new = new_version;
+    _fw_update_countdown_ms = ((countdown_s > max_s) ? max_s : countdown_s) * 1000U;
+    _fw_update_pending = true;
+}
+
+void DisplayManager::_show_firmware_update(){
+
+    const display_ui_home_info_t info = _page_info();
+
+    _fw_update_pending = false;
+
+    display_ui_show_firmware_update_page(&info, _fw_update_current.c_str(),
+                                         _fw_update_new.c_str());
+    _state_entry_ms = k_uptime_get();
+    _refresh_firmware_update();
+
+    LOG_INF("Firmware update %s -> %s, restart in %u s", _fw_update_current.c_str(),
+            _fw_update_new.c_str(), (unsigned int)(_fw_update_countdown_ms / 1000U));
+}
+
+void DisplayManager::_refresh_firmware_update(){
+
+    const int64_t elapsed_ms = k_uptime_get() - _state_entry_ms;
+    const uint32_t remaining_ms = (elapsed_ms >= (int64_t)_fw_update_countdown_ms)
+                                      ? 0U
+                                      : _fw_update_countdown_ms - (uint32_t)elapsed_ms;
+
+    display_ui_firmware_update_update(remaining_ms, _fw_update_countdown_ms,
+                                      _online, _update_available, _update_percent);
+}
+
+bool DisplayManager::_take_firmware_update_request(){
+
+    if(!_fw_update_pending){
+        return false;
+    }
+
+    FSM_TRANS(display_manager_states::DISPLAY_MANAGER_FIRMWARE_UPDATE_PAGE);
+    return true;
+}
+
+bool DisplayManager::_store_meter_reading(const FSMEvent* ev){
+
+    /* No RTTI: the signal identifies the event type */
+    if(ev == nullptr || ev->sig != FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY){
+        return false;
+    }
+
+    const MeterTelemetryEvent* meter_event = static_cast<const MeterTelemetryEvent*>(ev);
+
+    _meter_kwh = meter_event->telemetry.kwh;
+    _meter_kwh_valid = true;
+
+    return true;
+}
+
+bool DisplayManager::_store_battery_telemetry(const FSMEvent* ev){
+
+    /* No RTTI: the signal identifies the event type */
+    if(ev == nullptr || ev->sig != FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY){
+        return false;
+    }
+
+    const BatteryTelemetryEvent* battery_event = static_cast<const BatteryTelemetryEvent*>(ev);
+    double soc = battery_event->telemetry.soc;
+
+    if(!isfinite(soc)){
+        return false;
+    }
+
+    soc = (soc < 0.0) ? 0.0 : (soc > 100.0) ? 100.0 : soc;
+
+    /* One bar per started 20%: 1-20% -> 1 bar ... 81-100% -> 5 bars */
+    _battery_level = (uint8_t) ceil(soc / (100.0 / DISPLAY_MANAGER_BATTERY_BARS));
+    _fully_charged = soc >= 100.0;
+
+    return true;
+}
+
+bool DisplayManager::_store_session_data(const FSMEvent* ev){
+
+    /* No RTTI: the signal identifies the event type */
+    if(ev == nullptr || ev->sig != FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA){
+        return false;
+    }
+
+    const ChargeSessionDataEvent* session_event = static_cast<const ChargeSessionDataEvent*>(ev);
+
+    /* A meter that steps back must not show negative energy */
+    _session_energy_kwh = (session_event->energy_kwh > 0.0) ? session_event->energy_kwh : 0.0;
+    _session_duration_ms = session_event->duration;
+
+    return true;
+}
+
+bool DisplayManager::_store_charging_state(const FSMEvent* ev){
+
+    if(ev == nullptr){
+        return false;
+    }
+
+    switch(ev->sig){
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED:
+            /* New session: forget the previous one's totals */
+            _charging = true;
+            _session_energy_kwh = 0.0;
+            _session_duration_ms = 0;
+            return true;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED:
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR:
+            _charging = false;
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+display_ui_home_info_t DisplayManager::_page_info() const {
+
+    const display_ui_home_info_t info = {
+        .serial = _serial,
+        .fw_version = _fw_version,
+    };
+
+    return info;
+}
+
+double DisplayManager::_session_amount_ksh() const {
+
+    /* NaN price (unknown tariff) gives a NaN amount, shown as "--" */
+    return _session_energy_kwh * _price_kwh;
+}
+
+void DisplayManager::_refresh_home(){
+
+    display_ui_home_update(_meter_kwh_valid ? _meter_kwh : (double)NAN, _price_kwh,
+                           _online, _update_available, _update_percent);
+}
+
+void DisplayManager::_refresh_charging(){
+
+    display_ui_charging_update(_battery_level, _fully_charged, _session_energy_kwh,
+                               _session_amount_ksh(), _price_kwh, _online,
+                               _update_available, _update_percent);
+}
+
+void DisplayManager::_refresh_charge_complete(){
+
+    display_ui_charge_complete_update(_battery_level, _session_energy_kwh, _session_amount_ksh(),
+                                      _online, _update_available, _update_percent);
+}
+
+void DisplayManager::_refresh_error(){
+
+    display_ui_error_update(_controller_ok, _meter_ok, _bms_ok,
+                            _online, _update_available, _update_percent);
+}
+
+STATE_DEFINE(DisplayManager, Welcome, FSMEvent){
+
+    switch(ev->sig){
+        case FSM_ENTRY_SIGNAL:
+            display_ui_show_welcome_page(DISPLAY_MANAGER_WELCOME_DURATION_MS, _serial);
+            _state_entry_ms = k_uptime_get();
+            break;
+
+        case FSM_EXIT_SIGNAL:
+            break;
+
+        /* Keep everything for the page that follows the welcome */
+        case FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY:
+            _store_meter_reading(ev);
+            break;
+
+        case FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY:
+            _store_battery_telemetry(ev);
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA:
+            _store_session_data(ev);
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED:
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED:
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR:
+            _store_charging_state(ev);
+            break;
+
+        case FSM_RUN_SIGNAL:
+            if((k_uptime_get() - _state_entry_ms) >= DISPLAY_MANAGER_WELCOME_DURATION_MS){
+                _fw_update_pending = true;
+                if(_take_firmware_update_request()){
+                    break;
+                }
+                FSM_TRANS(_charging ? display_manager_states::DISPLAY_MANAGER_CHARGING_PAGE
+                                    : display_manager_states::DISPLAY_MANAGER_HOME_PAGE);
+            }
+            break;
+    };
+}
+
+STATE_DEFINE(DisplayManager, HomePage, FSMEvent){
+
+    switch(ev->sig){
+        case FSM_ENTRY_SIGNAL: {
+            const display_ui_home_info_t info = _page_info();
+
+            display_ui_show_home_page(&info);
+            _refresh_home();
+
+            _state_entry_ms = k_uptime_get();
+            break;
+        }
+
+        case FSM_EXIT_SIGNAL:
+            break;
+
+        case FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY:
+            if(_store_meter_reading(ev)){
+                _refresh_home();
+                display_ui_meter_received();
+            }
+            break;
+
+        case FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY:
+            _store_battery_telemetry(ev);
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA:
+            _store_session_data(ev);
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED:
+            _store_charging_state(ev);
+            FSM_TRANS(display_manager_states::DISPLAY_MANAGER_CHARGING_PAGE);
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED:
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR:
+            _store_charging_state(ev);
+            FSM_TRANS(display_manager_states::DISPLAY_MANAGER_ERROR_PAGE);
+            break;
+
+        case FSM_RUN_SIGNAL:
+            _take_firmware_update_request();
+            break;
+    };
+}
+
+STATE_DEFINE(DisplayManager, ChargingPage, FSMEvent){
+
+    switch(ev->sig){
+        case FSM_ENTRY_SIGNAL: {
+            const display_ui_home_info_t info = _page_info();
+
+            display_ui_show_charging_page(&info);
+            _refresh_charging();
+
+            _state_entry_ms = k_uptime_get();
+            break;
+        }
+
+        case FSM_EXIT_SIGNAL:
+            break;
+
+        case FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY:
+            /* Session energy comes from SESSION_DATA; keep the reading for the home
+             * page and show that one arrived on the energy card's dots.
+             */
+            if(_store_meter_reading(ev)){
+                display_ui_meter_received();
+            }
+            break;
+
+        case FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY:
+            if(_store_battery_telemetry(ev)){
+                _refresh_charging();
+            }
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA:
+            if(_store_session_data(ev)){
+                _refresh_charging();
+            }
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED:
+            _store_charging_state(ev);
+            _refresh_charging();
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED:
+            _store_charging_state(ev);
+            FSM_TRANS(display_manager_states::DISPLAY_MANAGER_CHARGE_COMPLETE_PAGE);
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR:
+            LOG_WRN("Charging session error");
+            _store_charging_state(ev);
+            FSM_TRANS(display_manager_states::DISPLAY_MANAGER_ERROR_PAGE);
+            break;
+
+        case FSM_RUN_SIGNAL:
+            _take_firmware_update_request();
+            break;
+    };
+}
+
+STATE_DEFINE(DisplayManager, ChargeCompletePage, FSMEvent){
+
+    switch(ev->sig){
+        case FSM_ENTRY_SIGNAL: {
+            const display_ui_home_info_t info = _page_info();
+
+            display_ui_show_charge_complete_page(&info);
+            _refresh_charge_complete();
+
+            LOG_INF("Session complete: %.3f kWh in %lld s", _session_energy_kwh,
+                    _session_duration_ms / 1000);
+
+            _state_entry_ms = k_uptime_get();
+            break;
+        }
+
+        case FSM_EXIT_SIGNAL:
+            break;
+
+        /* The session totals are final; only keep live data for the next page */
+        case FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY:
+            _store_meter_reading(ev);
+            break;
+
+        case FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY:
+            _store_battery_telemetry(ev);
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED:
+            _store_charging_state(ev);
+            FSM_TRANS(display_manager_states::DISPLAY_MANAGER_CHARGING_PAGE);
+            break;
+
+        case FSM_RUN_SIGNAL:
+            if(_take_firmware_update_request()){
+                break;
+            }
+            if((k_uptime_get() - _state_entry_ms) >= DISPLAY_MANAGER_CHARGE_COMPLETE_DURATION_MS){
+                FSM_TRANS(display_manager_states::DISPLAY_MANAGER_HOME_PAGE);
+            }
+            break;
+    };
+}
+
+STATE_DEFINE(DisplayManager, ErrorPage, FSMEvent){
+
+    switch(ev->sig){
+        case FSM_ENTRY_SIGNAL: {
+            const display_ui_home_info_t info = _page_info();
+
+            display_ui_show_error_page(&info, _support_phone.c_str());
+            _refresh_error();
+
+            LOG_WRN("Error page: controller %s, meter %s, BMS %s",
+                    _controller_ok ? "OK" : "FAULT", _meter_ok ? "OK" : "FAULT",
+                    _bms_ok ? "OK" : "FAULT");
+
+            _state_entry_ms = k_uptime_get();
+            break;
+        }
+
+        case FSM_EXIT_SIGNAL:
+            break;
+
+        /* Nothing live on this page; only keep data for the next one */
+        case FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY:
+            _store_meter_reading(ev);
+            break;
+
+        case FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY:
+            _store_battery_telemetry(ev);
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA:
+            _store_session_data(ev);
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED:
+            _store_charging_state(ev);
+            FSM_TRANS(display_manager_states::DISPLAY_MANAGER_CHARGING_PAGE);
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED:
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR:
+            _store_charging_state(ev);
+            break;
+
+        case FSM_RUN_SIGNAL:
+            if(_take_firmware_update_request()){
+                break;
+            }
+            if((k_uptime_get() - _state_entry_ms) >= DISPLAY_MANAGER_ERROR_DURATION_MS){
+                FSM_TRANS(display_manager_states::DISPLAY_MANAGER_HOME_PAGE);
+            }
+            break;
+    };
+}
+
+STATE_DEFINE(DisplayManager, FirmwareUpdatePage, FSMEvent){
+
+    switch(ev->sig){
+        case FSM_ENTRY_SIGNAL:
+            _show_firmware_update();
+            break;
+
+        case FSM_EXIT_SIGNAL:
+            break;
+
+        /* The charger is about to restart; only keep data in case it does not */
+        case FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY:
+            _store_meter_reading(ev);
+            break;
+
+        case FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY:
+            _store_battery_telemetry(ev);
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA:
+            _store_session_data(ev);
+            break;
+
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED:
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED:
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR:
+            _store_charging_state(ev);
+            break;
+
+        case FSM_RUN_SIGNAL:
+            /* A new request while shown: redraw with the new versions and countdown */
+            if(_fw_update_pending){
+                _show_firmware_update();
+            } else {
+                _refresh_firmware_update();
+            }
+            break;
+    };
+}
+
+DisplayManager* DisplayManager::get_instance(){
+    static DisplayManager display_manager;
+    return &display_manager;
+}
+
+DisplayManager::~DisplayManager(){
+    for(cc_fsm_signals sig : display_manager_signals){
+        unsubscribe_signal(sig);
+    }
+}

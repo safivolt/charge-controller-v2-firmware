@@ -3,6 +3,9 @@
 * Safivolt Charge Controller dts Overlay File
 */
 
+#include <zephyr/dt-bindings/mipi_dbi/mipi_dbi.h>
+#include <zephyr/dt-bindings/spi/spi.h>
+
 &uart4 {
 	pinctrl-0 = <&uart4_tx_pc10 &uart4_rx_pc11>;
 	pinctrl-names = "default";
@@ -18,6 +21,19 @@
 	status = "okay";
 };
 
+/* Console (USART3) moved off the ST-Link VCP pins PD8/PD9 to PB10 (TX) / PB11 (RX) */
+&usart3 {
+	pinctrl-0 = <&usart3_tx_pb10 &usart3_rx_pb11>;
+	pinctrl-names = "default";
+	current-speed = <115200>;
+	status = "okay";
+};
+
+/* PB10/PB11 are I2C2 SCL/SDA on the Nucleo board dts; they are USART3 here */
+&i2c2 {
+	status = "disabled";
+};
+
 &can1 {
 	pinctrl-0 = <&can1_tx_pb9 &can1_rx_pb8>;
 	pinctrl-names = "default";
@@ -25,9 +41,107 @@
 	status = "okay";
 };
 
-/* boot.overlay — grow mcuboot partition from 32K to 64K */
+/*
+ * ST7796S 480x320 TFT on SPI4
+ *
+ *   LCD pin   Nucleo pin
+ *   CS        PE11   (driven as GPIO chip-select)
+ *   SCK       PE12
+ *   SDO/MISO  PE13   (optional, driver is write-only)
+ *   SDI/MOSI  PE14
+ *   DC/RS     PC0
+ *   RESET     PF12
+ *   LED/BL    3V3    (tie backlight high)
+ */
+&spi4 {
+	pinctrl-0 = <&spi4_sck_pe12 &spi4_miso_pe13 &spi4_mosi_pe14>;
+	pinctrl-names = "default";
+	cs-gpios = <&gpioe 11 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+	status = "okay";
+};
+
+/* PE13 is TIM1_CH3 PWM on the Nucleo board dts; it is SPI4 MISO here */
+&pwm1 {
+	status = "disabled";
+};
+
+/ {
+	chosen {
+		zephyr,display = &st7796s;
+	};
+
+	mipi_dbi_st7796s: mipi_dbi_st7796s {
+		compatible = "zephyr,mipi-dbi-spi";
+		spi-dev = <&spi4>;
+		dc-gpios = <&gpioc 0 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&gpiof 12 GPIO_ACTIVE_LOW>;
+		write-only;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		st7796s: st7796s@0 {
+			compatible = "sitronix,st7796s";
+			reg = <0>;
+			/* APB2 = 84 MHz -> SPI4 runs at 84/4 = 21 MHz. Lower if you see artefacts. */
+			mipi-max-frequency = <21000000>;
+			mipi-mode = "MIPI_DBI_MODE_SPI_4WIRE";
+			duplex = <SPI_FULL_DUPLEX>;
+			/* Landscape: MADCTL MV (row/column exchange) + BGR panel order */
+			width = <480>;
+			height = <320>;
+			madctl = <0x28>;
+			invert-mode = "1-dot";
+			frmctl1 = [80 10];
+			bpc = [1F 50 00 20];
+			dfc = [8A 07 3B];
+			pwr1 = [80 64];
+			pwr2 = <0x13>;
+			pwr3 = <0xA7>;
+			vcmpctl = <0x09>;
+			doca = [40 8A 00 00 29 19 A5 33];
+			pgc = [F0 06 0B 07 06 05 2E 33 47 3A 17 16 2E 31];
+			ngc = [F0 09 0D 09 08 23 2E 33 46 38 13 13 2C 32];
+			/* IPS ST7796S panels usually need "color-invert"; plain TN modules do not. */
+		};
+	};
+};
+
+/*
+ * Flash map (2 MB, 128 KB sectors from 0x20000 in bank 1 and 0x120000 in bank 2).
+ * Must match the MCUboot build: see bootloader/mcuboot_nucleo_f429zi.overlay.
+ *
+ *   0x000000  64 KB  mcuboot       (sectors 0-3, 16 KB)
+ *   0x010000  64 KB  (free)        (sector 4)
+ *   0x020000 512 KB  image-0       (sectors 5-8)
+ *   0x0A0000 512 KB  (free)        (sectors 9-11 + bank 2 small sectors 12-16)
+ *   0x120000 512 KB  image-1       (sectors 17-20)
+ *   0x1A0000 128 KB  image-scratch (sector 21)
+ *
+ * Both slots and the scratch area use only 128 KB sectors, as MCUboot's swap needs.
+ */
+/delete-node/ &slot1_partition;
+/delete-node/ &scratch_partition;
+
 &boot_partition {
 	reg = <0x00000000 DT_SIZE_K(64)>;
+};
+
+&slot0_partition {
+	reg = <0x00020000 DT_SIZE_K(512)>;
+};
+
+&flash0 {
+	partitions {
+		slot1_partition: partition@120000 {
+			label = "image-1";
+			reg = <0x00120000 DT_SIZE_K(512)>;
+		};
+
+		scratch_partition: partition@1a0000 {
+			label = "image-scratch";
+			reg = <0x001a0000 DT_SIZE_K(128)>;
+		};
+	};
 };
 
  / {

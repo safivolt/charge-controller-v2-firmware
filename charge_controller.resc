@@ -8,8 +8,14 @@ $name?="charger_controller"
 $root?=.
 mach create $name
 
+:Compile the ST7796S SPI display model
+include @renode/ST7796S.cs
+
 :Load an stm32f429 platform to be used for development
 machine LoadPlatformDescription @platforms/cpus/stm32f429.repl
+
+:Add spi4 and attach the ST7796S TFT to it (CS=PE11, DC=PC0, RESET=PF12)
+machine LoadPlatformDescription @renode/st7796s_display.repl
 
 :--- Firmware images ---
 :MCUboot ELF (partition@0, 64 KB at 0x08000000)
@@ -27,6 +33,9 @@ $slot1_addr?=0x08060000
 
 :Configure a serial console on usart3 to enable logging
 showAnalyzer sysbus.usart3
+
+:Open a window showing the emulated ST7796S screen
+showAnalyzer sysbus.spi4.lcd
 
 :Create a virtual safitalk interface on the host machine
 emulation CreateUartPtyTerminal "term" "/tmp/safitalk"

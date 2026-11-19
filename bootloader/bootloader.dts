@@ -30,9 +30,6 @@
 		die-temp0 = &die_temp; /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:61 */
 		volt-sensor0 = &vref;  /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:62 */
 		volt-sensor1 = &vbat;  /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:63 */
-		slavemodbus = &uart8;  /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:35 */
-		slavecanbus = &can1;   /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:36 */
-		hubport = &uart4;      /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:37 */
 	};
 
 	/* node '/soc' defined in zephyr/dts/arm/armv7-m.dtsi:6 */
@@ -90,25 +87,25 @@
 					boot_partition: partition@0 {
 						label = "mcuboot";     /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:215 */
 						read-only;             /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:217 */
-						reg = < 0x0 0x10000 >; /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:30 */
+						reg = < 0x0 0x10000 >; /* in zephyr/charge_controller_v2_firmware/bootloader/mcuboot_nucleo_f429zi.overlay:26 */
 					};
 
 					/* node '/soc/flash-controller@40023c00/flash@8000000/partitions/partition@20000' defined in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:233 */
 					slot0_partition: partition@20000 {
 						label = "image-0";         /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:234 */
-						reg = < 0x20000 0x40000 >; /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:235 */
+						reg = < 0x20000 0x80000 >; /* in zephyr/charge_controller_v2_firmware/bootloader/mcuboot_nucleo_f429zi.overlay:30 */
 					};
 
-					/* node '/soc/flash-controller@40023c00/flash@8000000/partitions/partition@60000' defined in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:239 */
-					slot1_partition: partition@60000 {
-						label = "image-1";         /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:240 */
-						reg = < 0x60000 0x40000 >; /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:241 */
+					/* node '/soc/flash-controller@40023c00/flash@8000000/partitions/partition@120000' defined in zephyr/charge_controller_v2_firmware/bootloader/mcuboot_nucleo_f429zi.overlay:35 */
+					slot1_partition: partition@120000 {
+						label = "image-1";          /* in zephyr/charge_controller_v2_firmware/bootloader/mcuboot_nucleo_f429zi.overlay:36 */
+						reg = < 0x120000 0x80000 >; /* in zephyr/charge_controller_v2_firmware/bootloader/mcuboot_nucleo_f429zi.overlay:37 */
 					};
 
-					/* node '/soc/flash-controller@40023c00/flash@8000000/partitions/partition@a0000' defined in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:245 */
-					scratch_partition: partition@a0000 {
-						label = "image-scratch";   /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:246 */
-						reg = < 0xa0000 0x20000 >; /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:247 */
+					/* node '/soc/flash-controller@40023c00/flash@8000000/partitions/partition@1a0000' defined in zephyr/charge_controller_v2_firmware/bootloader/mcuboot_nucleo_f429zi.overlay:40 */
+					scratch_partition: partition@1a0000 {
+						label = "image-scratch";    /* in zephyr/charge_controller_v2_firmware/bootloader/mcuboot_nucleo_f429zi.overlay:41 */
+						reg = < 0x1a0000 0x20000 >; /* in zephyr/charge_controller_v2_firmware/bootloader/mcuboot_nucleo_f429zi.overlay:42 */
 					};
 				};
 			};
@@ -180,7 +177,7 @@
 				#gpio-cells = < 0x2 >;        /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:165 */
 				reg = < 0x40020000 0x400 >;   /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:166 */
 				clocks = < &rcc 0x30 0x1 >;   /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:167 */
-				phandle = < 0x2c >;           /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:615 */
+				phandle = < 0x26 >;           /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:615 */
 			};
 
 			/* node '/soc/pin-controller@40020000/gpio@40020400' defined in zephyr/dts/arm/st/f4/stm32f4.dtsi:170 */
@@ -190,7 +187,7 @@
 				#gpio-cells = < 0x2 >;        /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:173 */
 				reg = < 0x40020400 0x400 >;   /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:174 */
 				clocks = < &rcc 0x30 0x2 >;   /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:175 */
-				phandle = < 0x35 >;           /* in zephyr/boards/st/nucleo_f429zi/arduino_r3_connector.dtsi:15 */
+				phandle = < 0x2f >;           /* in zephyr/boards/st/nucleo_f429zi/arduino_r3_connector.dtsi:15 */
 			};
 
 			/* node '/soc/pin-controller@40020000/gpio@40020800' defined in zephyr/dts/arm/st/f4/stm32f4.dtsi:178 */
@@ -200,7 +197,7 @@
 				#gpio-cells = < 0x2 >;        /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:181 */
 				reg = < 0x40020800 0x400 >;   /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:182 */
 				clocks = < &rcc 0x30 0x4 >;   /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:183 */
-				phandle = < 0x31 >;           /* in zephyr/boards/st/nucleo_f429zi/arduino_r3_connector.dtsi:15 */
+				phandle = < 0x2b >;           /* in zephyr/boards/st/nucleo_f429zi/arduino_r3_connector.dtsi:15 */
 			};
 
 			/* node '/soc/pin-controller@40020000/gpio@40020c00' defined in zephyr/dts/arm/st/f4/stm32f4.dtsi:186 */
@@ -220,7 +217,7 @@
 				#gpio-cells = < 0x2 >;        /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:197 */
 				reg = < 0x40021000 0x400 >;   /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:198 */
 				clocks = < &rcc 0x30 0x10 >;  /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:199 */
-				phandle = < 0x34 >;           /* in zephyr/boards/st/nucleo_f429zi/arduino_r3_connector.dtsi:15 */
+				phandle = < 0x2e >;           /* in zephyr/boards/st/nucleo_f429zi/arduino_r3_connector.dtsi:15 */
 			};
 
 			/* node '/soc/pin-controller@40020000/gpio@40021400' defined in zephyr/dts/arm/st/f4/stm32f4.dtsi:202 */
@@ -230,7 +227,7 @@
 				#gpio-cells = < 0x2 >;        /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:29 */
 				reg = < 0x40021400 0x400 >;   /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:30 */
 				clocks = < &rcc 0x30 0x20 >;  /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:31 */
-				phandle = < 0x32 >;           /* in zephyr/boards/st/nucleo_f429zi/arduino_r3_connector.dtsi:15 */
+				phandle = < 0x2c >;           /* in zephyr/boards/st/nucleo_f429zi/arduino_r3_connector.dtsi:15 */
 			};
 
 			/* node '/soc/pin-controller@40020000/gpio@40021800' defined in zephyr/dts/arm/st/f4/stm32f4.dtsi:210 */
@@ -240,7 +237,7 @@
 				#gpio-cells = < 0x2 >;        /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:37 */
 				reg = < 0x40021800 0x400 >;   /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:38 */
 				clocks = < &rcc 0x30 0x40 >;  /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:39 */
-				phandle = < 0x33 >;           /* in zephyr/boards/st/nucleo_f429zi/arduino_r3_connector.dtsi:15 */
+				phandle = < 0x2d >;           /* in zephyr/boards/st/nucleo_f429zi/arduino_r3_connector.dtsi:15 */
 			};
 
 			/* node '/soc/pin-controller@40020000/gpio@40021c00' defined in zephyr/dts/arm/st/f4/stm32f4.dtsi:218 */
@@ -285,86 +282,73 @@
 				phandle = < 0x13 >; /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:95 */
 			};
 
-			/* node '/soc/pin-controller@40020000/can1_rx_pb8' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:672 */
-			can1_rx_pb8: can1_rx_pb8 {
-				pinmux = < 0x309 >; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:673 */
-				bias-pull-up;       /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:674 */
-				phandle = < 0x1b >; /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:22 */
-			};
-
-			/* node '/soc/pin-controller@40020000/can1_tx_pb9' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:698 */
-			can1_tx_pb9: can1_tx_pb9 {
-				pinmux = < 0x329 >; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:699 */
-				phandle = < 0x1a >; /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:22 */
-			};
-
 			/* node '/soc/pin-controller@40020000/dac_out1_pa4' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:716 */
 			dac_out1_pa4: dac_out1_pa4 {
 				pinmux = < 0x90 >;  /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:717 */
-				phandle = < 0x1c >; /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:108 */
+				phandle = < 0x18 >; /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:108 */
 			};
 
 			/* node '/soc/pin-controller@40020000/eth_ref_clk_pa1' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:893 */
 			eth_ref_clk_pa1: eth_ref_clk_pa1 {
 				pinmux = < 0x2b >;             /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:894 */
 				slew-rate = "very-high-speed"; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:895 */
-				phandle = < 0x1f >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:184 */
+				phandle = < 0x1b >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:184 */
 			};
 
 			/* node '/soc/pin-controller@40020000/eth_mdio_pa2' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:903 */
 			eth_mdio_pa2: eth_mdio_pa2 {
 				pinmux = < 0x4b >;             /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:904 */
 				slew-rate = "very-high-speed"; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:905 */
-				phandle = < 0x25 >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:198 */
+				phandle = < 0x21 >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:198 */
 			};
 
 			/* node '/soc/pin-controller@40020000/eth_crs_dv_pa7' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:913 */
 			eth_crs_dv_pa7: eth_crs_dv_pa7 {
 				pinmux = < 0xeb >;             /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:914 */
 				slew-rate = "very-high-speed"; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:915 */
-				phandle = < 0x20 >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:184 */
+				phandle = < 0x1c >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:184 */
 			};
 
 			/* node '/soc/pin-controller@40020000/eth_txd1_pb13' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:958 */
 			eth_txd1_pb13: eth_txd1_pb13 {
 				pinmux = < 0x3ab >;            /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:959 */
 				slew-rate = "very-high-speed"; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:960 */
-				phandle = < 0x23 >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:184 */
+				phandle = < 0x1f >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:184 */
 			};
 
 			/* node '/soc/pin-controller@40020000/eth_mdc_pc1' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:963 */
 			eth_mdc_pc1: eth_mdc_pc1 {
 				pinmux = < 0x42b >;            /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:964 */
 				slew-rate = "very-high-speed"; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:965 */
-				phandle = < 0x26 >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:198 */
+				phandle = < 0x22 >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:198 */
 			};
 
 			/* node '/soc/pin-controller@40020000/eth_rxd0_pc4' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:978 */
 			eth_rxd0_pc4: eth_rxd0_pc4 {
 				pinmux = < 0x48b >;            /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:979 */
 				slew-rate = "very-high-speed"; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:980 */
-				phandle = < 0x1d >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:184 */
+				phandle = < 0x19 >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:184 */
 			};
 
 			/* node '/soc/pin-controller@40020000/eth_rxd1_pc5' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:983 */
 			eth_rxd1_pc5: eth_rxd1_pc5 {
 				pinmux = < 0x4ab >;            /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:984 */
 				slew-rate = "very-high-speed"; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:985 */
-				phandle = < 0x1e >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:184 */
+				phandle = < 0x1a >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:184 */
 			};
 
 			/* node '/soc/pin-controller@40020000/eth_tx_en_pg11' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:998 */
 			eth_tx_en_pg11: eth_tx_en_pg11 {
 				pinmux = < 0xd6b >;            /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:999 */
 				slew-rate = "very-high-speed"; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:1000 */
-				phandle = < 0x21 >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:184 */
+				phandle = < 0x1d >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:184 */
 			};
 
 			/* node '/soc/pin-controller@40020000/eth_txd0_pg13' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:1003 */
 			eth_txd0_pg13: eth_txd0_pg13 {
 				pinmux = < 0xdab >;            /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:1004 */
 				slew-rate = "very-high-speed"; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:1005 */
-				phandle = < 0x22 >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:184 */
+				phandle = < 0x1e >;            /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:184 */
 			};
 
 			/* node '/soc/pin-controller@40020000/i2c1_scl_pb8' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:1401 */
@@ -433,22 +417,10 @@
 				phandle = < 0x16 >; /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:134 */
 			};
 
-			/* node '/soc/pin-controller@40020000/uart4_rx_pc11' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2484 */
-			uart4_rx_pc11: uart4_rx_pc11 {
-				pinmux = < 0x568 >; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2485 */
-				phandle = < 0x18 >; /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:7 */
-			};
-
 			/* node '/soc/pin-controller@40020000/usart6_rx_pg9' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2496 */
 			usart6_rx_pg9: usart6_rx_pg9 {
 				pinmux = < 0xd28 >; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2497 */
 				phandle = < 0x6 >;  /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:141 */
-			};
-
-			/* node '/soc/pin-controller@40020000/uart8_rx_pe0' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2508 */
-			uart8_rx_pe0: uart8_rx_pe0 {
-				pinmux = < 0x808 >; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2509 */
-				phandle = < 0x28 >; /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:15 */
 			};
 
 			/* node '/soc/pin-controller@40020000/usart3_tx_pd8' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2544 */
@@ -458,25 +430,11 @@
 				phandle = < 0x15 >; /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:134 */
 			};
 
-			/* node '/soc/pin-controller@40020000/uart4_tx_pc10' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2554 */
-			uart4_tx_pc10: uart4_tx_pc10 {
-				pinmux = < 0x548 >; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2555 */
-				bias-pull-up;       /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2556 */
-				phandle = < 0x17 >; /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:7 */
-			};
-
 			/* node '/soc/pin-controller@40020000/usart6_tx_pg14' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2569 */
 			usart6_tx_pg14: usart6_tx_pg14 {
 				pinmux = < 0xdc8 >; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2570 */
 				bias-pull-up;       /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2571 */
 				phandle = < 0x5 >;  /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:141 */
-			};
-
-			/* node '/soc/pin-controller@40020000/uart8_tx_pe1' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2584 */
-			uart8_tx_pe1: uart8_tx_pe1 {
-				pinmux = < 0x828 >; /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2585 */
-				bias-pull-up;       /* in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2586 */
-				phandle = < 0x27 >; /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:15 */
 			};
 
 			/* node '/soc/pin-controller@40020000/usb_otg_fs_dm_pa11' defined in modules/hal/stm32/dts/st/f4/stm32f429zitx-pinctrl.dtsi:2603 */
@@ -559,7 +517,7 @@
 			pinctrl-names = "default";                   /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:114 */
 			status = "okay";                             /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:115 */
 			clock-frequency = < 0x61a80 >;               /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:116 */
-			phandle = < 0x2e >;                          /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:654 */
+			phandle = < 0x28 >;                          /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:654 */
 		};
 
 		/* node '/soc/i2c@40005800' defined in zephyr/dts/arm/st/f4/stm32f4.dtsi:280 */
@@ -577,7 +535,7 @@
 			pinctrl-names = "default";                     /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:121 */
 			status = "okay";                               /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:122 */
 			clock-frequency = < 0x61a80 >;                 /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:123 */
-			phandle = < 0x2f >;                            /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:662 */
+			phandle = < 0x29 >;                            /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:662 */
 		};
 
 		/* node '/soc/i2c@40005c00' defined in zephyr/dts/arm/st/f4/stm32f4.dtsi:292 */
@@ -593,7 +551,7 @@
 			interrupt-names = "event",
 			                  "error";       /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:300 */
 			status = "disabled";             /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:301 */
-			phandle = < 0x30 >;              /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:670 */
+			phandle = < 0x2a >;              /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:670 */
 		};
 
 		/* node '/soc/spi@40013000' defined in zephyr/dts/arm/st/f4/stm32f4.dtsi:304 */
@@ -911,7 +869,7 @@
 			st,adc-clock-source = "SYNC";                                /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:97 */
 			st,adc-prescaler = < 0x2 >;                                  /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:98 */
 			status = "okay";                                             /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:99 */
-			phandle = < 0x2d >;                                          /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:140 */
+			phandle = < 0x27 >;                                          /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:140 */
 		};
 
 		/* node '/soc/dma@40026000' defined in zephyr/dts/arm/st/f4/stm32f4.dtsi:573 */
@@ -934,7 +892,7 @@
 			clocks = < &rcc 0x30 0x400000 >;                                                          /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:587 */
 			st,mem2mem;                                                                               /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:588 */
 			status = "okay";                                                                          /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:179 */
-			phandle = < 0x29 >;                                                                       /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:122 */
+			phandle = < 0x23 >;                                                                       /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:122 */
 		};
 
 		/* node '/soc/sdmmc@40012c00' defined in zephyr/dts/arm/st/f4/stm32f4.dtsi:592 */
@@ -1027,15 +985,12 @@
 
 		/* node '/soc/serial@40004c00' defined in zephyr/dts/arm/st/f4/stm32f405.dtsi:60 */
 		uart4: serial@40004c00 {
-			compatible = "st,stm32-uart";                  /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:61 */
-			reg = < 0x40004c00 0x400 >;                    /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:62 */
-			clocks = < &rcc 0x40 0x80000 >;                /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:63 */
-			resets = < &rctl 0x413 >;                      /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:64 */
-			interrupts = < 0x34 0x0 >;                     /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:65 */
-			pinctrl-0 = < &uart4_tx_pc10 &uart4_rx_pc11 >; /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:7 */
-			pinctrl-names = "default";                     /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:8 */
-			current-speed = < 0x1c200 >;                   /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:9 */
-			status = "okay";                               /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:10 */
+			compatible = "st,stm32-uart";   /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:61 */
+			reg = < 0x40004c00 0x400 >;     /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:62 */
+			clocks = < &rcc 0x40 0x80000 >; /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:63 */
+			resets = < &rctl 0x413 >;       /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:64 */
+			interrupts = < 0x34 0x0 >;      /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:65 */
+			status = "disabled";            /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:66 */
 		};
 
 		/* node '/soc/serial@40005000' defined in zephyr/dts/arm/st/f4/stm32f405.dtsi:69 */
@@ -1218,21 +1173,18 @@
 
 		/* node '/soc/can@40006400' defined in zephyr/dts/arm/st/f4/stm32f405.dtsi:219 */
 		can1: can@40006400 {
-			compatible = "st,stm32-bxcan";             /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:220 */
-			reg = < 0x40006400 0x400 >;                /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:221 */
+			compatible = "st,stm32-bxcan";    /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:220 */
+			reg = < 0x40006400 0x400 >;       /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:221 */
 			interrupts = < 0x13 0x0 >,
 			             < 0x14 0x0 >,
 			             < 0x15 0x0 >,
-			             < 0x16 0x0 >;                 /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:222 */
+			             < 0x16 0x0 >;        /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:222 */
 			interrupt-names = "TX",
 			                  "RX0",
 			                  "RX1",
-			                  "SCE";                   /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:223 */
-			clocks = < &rcc 0x40 0x2000000 >;          /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:224 */
-			pinctrl-0 = < &can1_tx_pb9 &can1_rx_pb8 >; /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:22 */
-			pinctrl-names = "default";                 /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:23 */
-			bus-speed = < 0x3d090 >;                   /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:24 */
-			status = "okay";                           /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:25 */
+			                  "SCE";          /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:223 */
+			clocks = < &rcc 0x40 0x2000000 >; /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:224 */
+			status = "disabled";              /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:225 */
 		};
 
 		/* node '/soc/can@40006800' defined in zephyr/dts/arm/st/f4/stm32f405.dtsi:228 */
@@ -1354,7 +1306,7 @@
 				eth_phy: ethernet-phy@0 {
 					compatible = "ethernet-phy"; /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:202 */
 					reg = < 0x0 >;               /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:203 */
-					phandle = < 0x24 >;          /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:193 */
+					phandle = < 0x20 >;          /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:193 */
 				};
 			};
 		};
@@ -1371,15 +1323,12 @@
 
 		/* node '/soc/serial@40007c00' defined in zephyr/dts/arm/st/f4/stm32f427.dtsi:57 */
 		uart8: serial@40007c00 {
-			compatible = "st,stm32-uart";                /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:58 */
-			reg = < 0x40007c00 0x400 >;                  /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:59 */
-			clocks = < &rcc 0x40 0x80000000 >;           /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:60 */
-			resets = < &rctl 0x41f >;                    /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:61 */
-			interrupts = < 0x53 0x0 >;                   /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:62 */
-			pinctrl-0 = < &uart8_tx_pe1 &uart8_rx_pe0 >; /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:15 */
-			pinctrl-names = "default";                   /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:16 */
-			current-speed = < 0x2580 >;                  /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:17 */
-			status = "okay";                             /* in bootloader/mcuboot/charge-controller-v2-firmware/boards/nucleo_f429zi.overlay:18 */
+			compatible = "st,stm32-uart";      /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:58 */
+			reg = < 0x40007c00 0x400 >;        /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:59 */
+			clocks = < &rcc 0x40 0x80000000 >; /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:60 */
+			resets = < &rctl 0x41f >;          /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:61 */
+			interrupts = < 0x53 0x0 >;         /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:62 */
+			status = "disabled";               /* in zephyr/dts/arm/st/f4/stm32f427.dtsi:63 */
 		};
 
 		/* node '/soc/spi@40015000' defined in zephyr/dts/arm/st/f4/stm32f427.dtsi:79 */
@@ -1478,7 +1427,7 @@
 				power-state-name = "suspend-to-idle"; /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:45 */
 				min-residency-us = < 0x190 >;         /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:52 */
 				exit-latency-us = < 0x12c >;          /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:53 */
-				phandle = < 0x2a >;                   /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:39 */
+				phandle = < 0x24 >;                   /* in zephyr/dts/arm/st/f4/stm32f4.dtsi:39 */
 			};
 		};
 	};
@@ -1501,7 +1450,7 @@
 			hse-bypass;                        /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:72 */
 			clock-frequency = < 0x7a1200 >;    /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:73 */
 			status = "okay";                   /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:74 */
-			phandle = < 0x2b >;                /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:82 */
+			phandle = < 0x25 >;                /* in zephyr/boards/st/nucleo_f429zi/nucleo_f429zi.dts:82 */
 		};
 
 		/* node '/clocks/clk-hsi' defined in zephyr/dts/arm/st/f4/stm32f4.dtsi:70 */
@@ -1655,7 +1604,7 @@
 	otghs_fs_phy: otghs_fs_phy {
 		compatible = "usb-nop-xceiv"; /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:303 */
 		#phy-cells = < 0x0 >;         /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:304 */
-		phandle = < 0x19 >;           /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:213 */
+		phandle = < 0x17 >;           /* in zephyr/dts/arm/st/f4/stm32f405.dtsi:213 */
 	};
 
 	/* node '/memory@10000000' defined in zephyr/dts/arm/st/f4/stm32f429Xi.dtsi:10 */

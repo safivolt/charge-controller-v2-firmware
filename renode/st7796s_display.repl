@@ -1,0 +1,24 @@
+// ST7796S 480x320 TFT on SPI4, matching boards/nucleo_f429zi.overlay
+// Requires renode/ST7796S.cs to be included before this file is loaded.
+
+// The stock Renode stm32f429 platform has no SPI4, so add it here.
+spi4: SPI.STM32SPI @ sysbus 0x40013400
+    series: STM32Series.F4
+    IRQ -> nvic@84
+
+lcd: Video.ST7796S @ spi4
+    width: 480
+    height: 320
+
+// Keep the existing EXTI routing and additionally feed the LCD control pins.
+//   PC0  -> D/C   (lcd#0)
+//   PE11 -> CS    (lcd#1)
+//   PF12 -> RESET (lcd#2)
+gpioPortC:
+    0 -> exti@0 | lcd@0
+
+gpioPortE:
+    11 -> exti@11 | lcd@1
+
+gpioPortF:
+    12 -> exti@12 | lcd@2

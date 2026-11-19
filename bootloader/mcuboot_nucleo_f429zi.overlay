@@ -1,0 +1,45 @@
+/*
+ * Copyright (C) 2026 Safivolt Enterprises Ltd
+ *
+ * MCUboot flash map for the charge controller (nucleo_f429zi, 2 MB).
+ * Must match the application's boards/nucleo_f429zi.overlay.
+ *
+ *   0x000000  64 KB  mcuboot       (sectors 0-3, 16 KB)
+ *   0x010000  64 KB  (free)        (sector 4)
+ *   0x020000 512 KB  image-0       (sectors 5-8)
+ *   0x0A0000 512 KB  (free)        (sectors 9-11 + bank 2 small sectors 12-16)
+ *   0x120000 512 KB  image-1       (sectors 17-20)
+ *   0x1A0000 128 KB  image-scratch (sector 21)
+ *
+ * Build (swap using scratch, RSA-2048 signature), from the zephyrproject workspace:
+ *
+ *   west build -p always -b nucleo_f429zi -d build-mcuboot bootloader/mcuboot/boot/zephyr -- \
+ *       -DEXTRA_DTC_OVERLAY_FILE=$PWD/zephyr/charge_controller_v2_firmware/bootloader/mcuboot_nucleo_f429zi.overlay \
+ *       -DEXTRA_CONF_FILE=$PWD/zephyr/charge_controller_v2_firmware/bootloader/mcuboot.conf \
+ *       -DCONFIG_BOOT_SIGNATURE_KEY_FILE=\"$PWD/zephyr/charge_controller_v2_firmware/certs/charge_controller_rsa.pem\"
+ */
+
+/delete-node/ &slot1_partition;
+/delete-node/ &scratch_partition;
+
+&boot_partition {
+	reg = <0x00000000 DT_SIZE_K(64)>;
+};
+
+&slot0_partition {
+	reg = <0x00020000 DT_SIZE_K(512)>;
+};
+
+&flash0 {
+	partitions {
+		slot1_partition: partition@120000 {
+			label = "image-1";
+			reg = <0x00120000 DT_SIZE_K(512)>;
+		};
+
+		scratch_partition: partition@1a0000 {
+			label = "image-scratch";
+			reg = <0x001a0000 DT_SIZE_K(128)>;
+		};
+	};
+};

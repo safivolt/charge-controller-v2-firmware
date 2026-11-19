@@ -13,6 +13,7 @@
 #include <charge_manager.h>
 #include <hub_app.h>
 #include <device_uid.h>
+#include <display_manager.h>
 
 LOG_MODULE_REGISTER(cc_main, LOG_LEVEL_DBG);
 
@@ -35,7 +36,11 @@ int main(void)
 	printf("* Device UID: 0x%016" PRIX64 "                                     *\n", (uint64_t) cc_get_device_uid());
 	printf("* Firmware Version: %d.%d.%d                                            *\n", FW_VERSION_MAJOR, FW_VERSION_MINOR, FW_VERSION_PATCH);
 	printf("**********************************************************************\n\n");
-	
+
+	if(DisplayManager::get_instance()->init() != FSM_OK){
+		LOG_ERR("Failed to start Display Manager");
+	}
+
 	if(BatteryController::get_instance()->init() != FSM_OK){
 		LOG_ERR("Failed to start Battery Controller");
 	}
@@ -77,6 +82,10 @@ int main(void)
 
 		if(HubApp::get_instance()->run() != FSM_OK){
 			LOG_ERR("Error running Hub App");
+		}
+
+		if(DisplayManager::get_instance()->run() != FSM_OK){
+			LOG_ERR("Error running Display Manager");
 		}
 
 		k_sleep(K_MSEC(100));

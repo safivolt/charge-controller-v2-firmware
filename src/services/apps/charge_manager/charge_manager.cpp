@@ -2,6 +2,7 @@
 
 #include <charge_manager.h>
 #include <event_dispatcher.h>
+#include <battery_controller.h>
 
 #include <string.h>
 
@@ -151,7 +152,7 @@ STATE_DEFINE(ChargeManager, PreCharging, FSMEvent){
             break;
 
         case FSM_SIGNAL_CHARGER_CONTROLLER_STARTED:
-            k_event_post(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_CHARGER_CONTROLLER_STARTED));
+           // k_event_post(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_CHARGER_CONTROLLER_STARTED));
             break;
 
         case FSM_RUN_SIGNAL:
@@ -176,10 +177,13 @@ STATE_DEFINE(ChargeManager, PreCharging, FSMEvent){
 STATE_DEFINE(ChargeManager, Charging, FSMEvent){
 
     const MeterTelemetryEvent* _meter_telemetry_event = nullptr;
+    const BatteryTelemetryEvent* _battery_telemetry_event = nullptr;
 
     switch(ev->sig){
 
         case FSM_ENTRY_SIGNAL:
+
+            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED));
             state_timer = k_uptime_get();
             session_ctx.start_kwh = _meter_telemetry.kwh;
 
@@ -195,6 +199,8 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
             break;
         
         case FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY:
+            _battery_telemetry_event = static_cast<const BatteryTelemetryEvent*>(ev);
+            
             break;
 
         case FSM_SIGNAL_CHARGER_CONTROLLER_GET_TELEMETRY:
@@ -215,10 +221,12 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
 
             _meter_telemetry = _meter_telemetry_event->telemetry;
 
-            if(session_ctx._start_charge_data.type == charge_type::CHARGE_TYPE_KWH){
-                LOG_DBG("Charging session progress: %f kWh / %f kWh", (_meter_telemetry.kwh - session_ctx.start_kwh), session_ctx._start_charge_data.charge_kwh);
+            session_ctx.energy_delivered = _meter_telemetry.kwh - session_ctx.start_kwh;
 
-                if((_meter_telemetry.kwh - session_ctx.start_kwh) > session_ctx._start_charge_data.charge_kwh){
+            if(session_ctx._start_charge_data.type == charge_type::CHARGE_TYPE_KWH){
+                LOG_DBG("Charging session progress: %f kWh / %f kWh", (session_ctx.energy_delivered), session_ctx._start_charge_data.charge_kwh);
+
+                if((session_ctx.energy_delivered) > session_ctx._start_charge_data.charge_kwh){
                     FSM_TRANS(charge_manager_states::CHARGE_MANAGER_POST_CHARGING);
                     return;
                 }
@@ -227,9 +235,12 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
             break;
 
         case FSM_RUN_SIGNAL:
+            session_ctx.session_duration = (k_uptime_get() - state_timer);
+
+            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<ChargeSessionDataEvent>(session_ctx.energy_delivered, session_ctx.session_duration));
             
             if(session_ctx._start_charge_data.type == charge_type::CHARGE_TYPE_TIME){
-                if((k_uptime_get() - state_timer) >= (int64_t) session_ctx._start_charge_data.charge_time_ms){
+                if(session_ctx.session_duration >= (int64_t) session_ctx._start_charge_data.charge_time_ms){
                     FSM_TRANS(charge_manager_states::CHARGE_MANAGER_POST_CHARGING);
                     return;
                 }
@@ -285,6 +296,7 @@ STATE_DEFINE(ChargeManager, Done, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
+            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED));
             break;
         
         case FSM_EXIT_SIGNAL:
@@ -302,6 +314,7 @@ STATE_DEFINE(ChargeManager, Error, FSMEvent){
         case FSM_ENTRY_SIGNAL:
             FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(FSM_SIGNAL_BATTERY_CONTROLLER_STOP));
             FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(FSM_SIGNAL_CHARGER_CONTROLLER_STOP));
+            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR));
             break;
         
         case FSM_EXIT_SIGNAL:

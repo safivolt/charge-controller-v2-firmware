@@ -72,6 +72,7 @@ add_subdirectory(safi-talk/dataInterface)
 add_subdirectory(safi-talk/common)
 
 add_subdirectory(src/utils/device_uid)
+add_subdirectory(src/ui)
 # add_subdirectory(src/storage/hub_db)
 
 add_subdirectory(src/fsm)
@@ -96,6 +97,7 @@ add_subdirectory(src/services/controllers/meter_controller)
 
 add_subdirectory(src/services/apps/charge_manager)
 add_subdirectory(src/services/apps/hub_app)
+add_subdirectory(src/services/apps/display_manager)
 
 
 target_sources(app PRIVATE 
