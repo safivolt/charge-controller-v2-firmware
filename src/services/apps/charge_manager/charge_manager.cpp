@@ -4,13 +4,18 @@
 #include <event_dispatcher.h>
 #include <battery_controller.h>
 
+#include <config.h>
+
 #include <string.h>
 
 LOG_MODULE_REGISTER(cc_charge_manager, LOG_LEVEL_DBG);
 
-#define CHARGE_CONTROLLER_PRECHARGING_WAIT_TIME 10000
-#define CHARGE_CONTROLLER_POSTCHARGING_WAIT_TIME 10000
+#define CHARGE_CONTROLLER_PRECHARGING_WAIT_TIME 20000
+#define CHARGE_CONTROLLER_POSTCHARGING_WAIT_TIME 20000
 #define CHARGE_CONTROLLER_MOCK_CHARGING_DURATION 30000
+
+/* Time for the RS485 power control pin to reach its level before it is read back */
+#define RS485_POWER_PIN_SETTLE_US 10
 
 
 static const char* charge_manager_state_parser(unsigned int state){
@@ -38,7 +43,9 @@ static const char* charge_manager_state_parser(unsigned int state){
 ChargeManager::ChargeManager(): FStateMachine(charge_manager_states::CHARGE_MANAGER_MAX_STATES,
                                                     charge_manager_states::CHARGE_MANAGER_IDLE,
                                                     "CHARGE_MANAGER_FSM",
-                                                    charge_manager_state_parser)
+                                                    charge_manager_state_parser),
+                                RS485_power_ctrl(rs485_pwr_ctrl_dev),
+                                CAN_pwr_ctrl(can_pwr_ctrl_dev)
                                                     
 
 {
@@ -62,6 +69,17 @@ fsm_error_t ChargeManager::init(){
     subscribe_signal(cc_fsm_signals::FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY);
 
     k_event_init(&_response_signal_evt);
+
+    /* The RS485 and CAN transceivers stay powered from here on, in every state */
+    if(RS485_power_ctrl.set_pin_state(rs485_pwr_ctrl_pin, true) != CC_GPIO_OK){
+        LOG_ERR("Failed to enable RS485 power control");
+        err = FSM_ERROR;
+    }
+
+    if(CAN_pwr_ctrl.set_pin_state(can_pwr_ctrl_pin, true) != CC_GPIO_OK){
+        LOG_ERR("Failed to enable CAN power control");
+        err = FSM_ERROR;
+    }
 
     return err;
 }
@@ -133,7 +151,6 @@ STATE_DEFINE(ChargeManager, PreCharging, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
-
             state_timer = k_uptime_get();
 
             k_event_clear(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_BATTERY_CONTROLLER_STARTED) | BIT(response_events::RESPONSE_EVENT_CHARGER_CONTROLLER_STARTED));
@@ -152,7 +169,7 @@ STATE_DEFINE(ChargeManager, PreCharging, FSMEvent){
             break;
 
         case FSM_SIGNAL_CHARGER_CONTROLLER_STARTED:
-           // k_event_post(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_CHARGER_CONTROLLER_STARTED));
+           k_event_post(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_CHARGER_CONTROLLER_STARTED));
             break;
 
         case FSM_RUN_SIGNAL:
@@ -206,6 +223,11 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
         case FSM_SIGNAL_CHARGER_CONTROLLER_GET_TELEMETRY:
             break;
 
+        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
+            LOG_ERR("Charger fault, ending the charging session");
+            FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
+            return;
+
         case FSM_SIGNAL_CHARGE_MANAGER_STOP_CHARGING:
             LOG_WRN("Received stop charging signal");
             FSM_TRANS(charge_manager_states::CHARGE_MANAGER_POST_CHARGING);
@@ -224,7 +246,7 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
             session_ctx.energy_delivered = _meter_telemetry.kwh - session_ctx.start_kwh;
 
             if(session_ctx._start_charge_data.type == charge_type::CHARGE_TYPE_KWH){
-                LOG_DBG("Charging session progress: %f kWh / %f kWh", (session_ctx.energy_delivered), session_ctx._start_charge_data.charge_kwh);
+               // LOG_DBG("Charging session progress: %f kWh / %f kWh", (session_ctx.energy_delivered), session_ctx._start_charge_data.charge_kwh);
 
                 if((session_ctx.energy_delivered) > session_ctx._start_charge_data.charge_kwh){
                     FSM_TRANS(charge_manager_states::CHARGE_MANAGER_POST_CHARGING);
@@ -272,6 +294,11 @@ STATE_DEFINE(ChargeManager, PostCharging, FSMEvent){
         case FSM_SIGNAL_BATTERY_CONTROLLER_ERROR:
             LOG_ERR("Received battery controller error status");
             break;
+
+        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
+            LOG_ERR("Charger did not confirm that it stopped");
+            FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
+            return;
 
         case FSM_RUN_SIGNAL:
 
@@ -346,5 +373,14 @@ ChargeManager::~ChargeManager(){
     unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_START_CHARGING);
     unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_STOP_CHARGING);
     unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY);
+
+    /* The only place where transceiver power is turned off */
+    if(CAN_pwr_ctrl.set_pin_state(can_pwr_ctrl_pin, false) != CC_GPIO_OK){
+        LOG_ERR("Failed to disable CAN power control");
+    }
+
+    if(RS485_power_ctrl.set_pin_state(rs485_pwr_ctrl_pin, false) != CC_GPIO_OK){
+        LOG_ERR("Failed to disable RS485 power control");
+    }
 
 }

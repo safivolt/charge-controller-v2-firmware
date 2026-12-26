@@ -6,6 +6,7 @@
 #include <fsm_signals.h>
 
 #include <meter_controller.h>
+#include <power_control.h>
 
 /**
  * @brief Charge Manager states
@@ -103,6 +104,11 @@ class ChargeManager : public FStateMachine {
 
         /* State duration tracker */
         int64_t state_timer = 0;
+
+        PowerControl RS485_power_ctrl;
+
+        /* SIM CAN transceiver power (PG3) */
+        PowerControl CAN_pwr_ctrl;
 
         /* Context of current charging session */
         charge_session_ctx_t session_ctx;
