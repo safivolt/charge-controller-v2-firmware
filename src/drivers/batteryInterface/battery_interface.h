@@ -58,6 +58,15 @@ class BatteryInterface {
          */
         virtual unsigned int write(battery_config_t config) = 0;
 
+         /**
+         * @brief perform a configuration operation to a battery
+         * 
+         * @param data data to be used for configuration
+         * @param cmd config type
+         * @return unsigned int 
+         */
+        virtual unsigned int ioctl(void* data, unsigned int cmd) { return 0;}
+
         /**
          * @brief Close connection to a negative interface
          * 
