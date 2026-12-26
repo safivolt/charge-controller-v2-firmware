@@ -87,7 +87,7 @@ $ west flash \
 | Branch | Result |
 |--------|--------|
 | `develop` | Builds the firmware |
-| `staging`, `main` | Builds the firmware and uploads the artifacts below |
+| `staging`, `main` | Builds the firmware, uploads the artifacts below and publishes the signed image to ThingsBoard |
 
 Each artifact contains a `.hex` and a `.bin` file. Download them from the run's page under the `Actions` tab.
 
@@ -97,10 +97,20 @@ Each artifact contains a `.hex` and a `.bin` file. Download them from the run's 
 | `signed-...` | Signed application image | `0x08020000` |
 | `merged-...` | Bootloader and signed image, for a blank board | `0x08000000` |
 
-The repository needs two secrets:
+The signed `.hex` is added to the OTA packages on https://devices.safivolt.africa:
+
+| Branch | File | Device profile |
+|--------|------|----------------|
+| `staging` | `charge-controller-staging-v<version>.hex` | `ChargeControllerStaging` |
+| `main` | `charge-controller-v<version>.hex` | `ChargeController` |
+
+The version comes from `CMakeLists.txt`. Raise it before each merge to `staging` or `main`: ThingsBoard keeps one package per version, so the upload fails if that version was already published from another commit. The package is only uploaded; assign it to the profile or a device in ThingsBoard to start an update.
+
+The repository needs four secrets:
 
 - `CC_MCUBOOT_SIGNING_KEY` - The full text of `certs/charge_controller_rsa.pem`. It must match the key built into the bootloader.
 - `SUBMODULES_TOKEN` - A GitHub token with read access to the contents of this repository, `FSM` and `safi-talk`.
+- `THINGSBOARD_USERNAME`, `THINGSBOARD_PASSWORD` - The login of a ThingsBoard tenant administrator.
 
 ### Display (ST7796S + LVGL)
 

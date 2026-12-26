@@ -2,7 +2,8 @@ name: Firmware
 
 # A merge is a push to the target branch, so this covers merges and direct pushes.
 #   develop        build only
-#   staging, main  build and upload the bootloader, signed and merged images
+#   staging, main  build, upload the bootloader, signed and merged images, and
+#                  publish the signed image to ThingsBoard
 on:
   push:
     branches: [develop, staging, main]
@@ -23,6 +24,7 @@ env:
   ZEPHYR_VERSION: v4.3.0
   ZEPHYR_SDK_VERSION: 0.17.4
   ZEPHYR_MODULES_USED: cmsis cmsis_6 hal_stm32 lvgl mbedtls mcuboot
+  THINGSBOARD_URL: https://devices.safivolt.africa
   ZEPHYR_BASE: ${{ github.workspace }}/zephyr
   ZEPHYR_SDK_INSTALL_DIR: ${{ github.workspace }}/zephyr-sdk
 
@@ -145,6 +147,7 @@ jobs:
             bootloader/bootloader.hex build/zephyr/zephyr.signed.hex
           hex2bin.py dist/merged/merged.hex dist/merged/merged.bin
 
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "suffix=v${version}-${GITHUB_REF_NAME}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Upload bootloader
@@ -170,3 +173,17 @@ jobs:
           name: merged-${{ steps.package.outputs.suffix }}
           path: ${{ env.APP_DIR }}/dist/merged/
           if-no-files-found: error
+
+      # Last, so the artifacts above are kept if ThingsBoard refuses the upload
+      - name: Upload signed image to ThingsBoard
+        if: github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main'
+        working-directory: ${{ env.APP_DIR }}
+        env:
+          THINGSBOARD_USERNAME: ${{ secrets.THINGSBOARD_USERNAME }}
+          THINGSBOARD_PASSWORD: ${{ secrets.THINGSBOARD_PASSWORD }}
+          TITLE: ${{ github.ref == 'refs/heads/main' && 'charge-controller' || 'charge-controller-staging' }}
+          DEVICE_PROFILE: ${{ github.ref == 'refs/heads/main' && 'ChargeController' || 'ChargeControllerStaging' }}
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          .github/scripts/upload_thingsboard.sh dist/signed/zephyr.signed.hex \
+            "$TITLE" "$VERSION" "$DEVICE_PROFILE"
