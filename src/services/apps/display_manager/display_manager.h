@@ -12,7 +12,7 @@
 #define DISPLAY_MANAGER_WELCOME_DURATION_MS 3000
 
 /* How long the charge complete page stays up before returning to the home page. */
-#define DISPLAY_MANAGER_CHARGE_COMPLETE_DURATION_MS 30000
+#define DISPLAY_MANAGER_CHARGE_COMPLETE_DURATION_MS 20000
 
 /* How long the error page stays up before returning to the home page. */
 #define DISPLAY_MANAGER_ERROR_DURATION_MS 30000
@@ -71,12 +71,13 @@ class DisplayManager : public FStateMachine {
         /* Price in KSh per kWh; NaN until a tariff is received (no source yet) */
         double _price_kwh = __builtin_nan("");
 
-        /* Network link state shown in the status bar (no source yet) */
-        bool _online = true;
+        /* Hub link state shown in the status bar, from the hub app's ONLINE / OFFLINE signals.
+         * Offline until the first heartbeat arrives */
+        bool _online = false;
 
         /* Firmware update state (no OTA source yet) */
         bool _update_available = true;
-        uint8_t _update_percent = 100;
+        uint8_t _update_percent = 64;
 
         /* True between the charge manager's CHARGING_STARTED and CHARGING_STOPPED/ERROR */
         bool _charging = false;
@@ -181,6 +182,14 @@ class DisplayManager : public FStateMachine {
          * @return true if the event carried session data
          */
         bool _store_session_data(const FSMEvent* ev);
+
+        /**
+         * @brief Track the hub app's ONLINE / OFFLINE signals
+         *
+         * @param ev received event
+         * @return true if the link state changed, so the status bar needs redrawing
+         */
+        bool _store_link_state(const FSMEvent* ev);
 
         /* Maximum number of states of the state machine */
         unsigned int ST_MAX_STATES = display_manager_states::DISPLAY_MANAGER_MAX_STATES;

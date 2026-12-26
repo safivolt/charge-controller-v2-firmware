@@ -29,6 +29,8 @@ static const cc_fsm_signals display_manager_signals[] = {
     cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED,
     cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR,
     cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA,
+    cc_fsm_signals::FSM_SIGNAL_ONLINE,
+    cc_fsm_signals::FSM_SIGNAL_OFFLINE,
 };
 
 static const char* display_manager_state_parser(unsigned int state){
@@ -227,6 +229,34 @@ bool DisplayManager::_store_charging_state(const FSMEvent* ev){
     }
 }
 
+bool DisplayManager::_store_link_state(const FSMEvent* ev){
+
+    if(ev == nullptr){
+        return false;
+    }
+
+    bool online;
+
+    switch(ev->sig){
+        case FSM_SIGNAL_ONLINE:
+            online = true;
+            break;
+        case FSM_SIGNAL_OFFLINE:
+            online = false;
+            break;
+        default:
+            return false;
+    }
+
+    /* ONLINE arrives with every heartbeat: only a change needs a redraw */
+    if(online == _online){
+        return false;
+    }
+
+    _online = online;
+    return true;
+}
+
 display_ui_home_info_t DisplayManager::_page_info() const {
 
     const display_ui_home_info_t info = {
@@ -298,12 +328,18 @@ STATE_DEFINE(DisplayManager, Welcome, FSMEvent){
             _store_charging_state(ev);
             break;
 
+        /* The welcome page has no status bar; the next page shows the state */
+        case FSM_SIGNAL_ONLINE:
+        case FSM_SIGNAL_OFFLINE:
+            _store_link_state(ev);
+            break;
+
         case FSM_RUN_SIGNAL:
             if((k_uptime_get() - _state_entry_ms) >= DISPLAY_MANAGER_WELCOME_DURATION_MS){
-                _fw_update_pending = true;
-                if(_take_firmware_update_request()){
-                    break;
-                }
+                // _fw_update_pending = true;
+                // if(_take_firmware_update_request()){
+                //     break;
+                // }
                 FSM_TRANS(_charging ? display_manager_states::DISPLAY_MANAGER_CHARGING_PAGE
                                     : display_manager_states::DISPLAY_MANAGER_HOME_PAGE);
             }
@@ -351,6 +387,13 @@ STATE_DEFINE(DisplayManager, HomePage, FSMEvent){
         case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR:
             _store_charging_state(ev);
             FSM_TRANS(display_manager_states::DISPLAY_MANAGER_ERROR_PAGE);
+            break;
+
+        case FSM_SIGNAL_ONLINE:
+        case FSM_SIGNAL_OFFLINE:
+            if(_store_link_state(ev)){
+                _refresh_home();
+            }
             break;
 
         case FSM_RUN_SIGNAL:
@@ -412,6 +455,13 @@ STATE_DEFINE(DisplayManager, ChargingPage, FSMEvent){
             FSM_TRANS(display_manager_states::DISPLAY_MANAGER_ERROR_PAGE);
             break;
 
+        case FSM_SIGNAL_ONLINE:
+        case FSM_SIGNAL_OFFLINE:
+            if(_store_link_state(ev)){
+                _refresh_charging();
+            }
+            break;
+
         case FSM_RUN_SIGNAL:
             _take_firmware_update_request();
             break;
@@ -449,6 +499,13 @@ STATE_DEFINE(DisplayManager, ChargeCompletePage, FSMEvent){
         case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED:
             _store_charging_state(ev);
             FSM_TRANS(display_manager_states::DISPLAY_MANAGER_CHARGING_PAGE);
+            break;
+
+        case FSM_SIGNAL_ONLINE:
+        case FSM_SIGNAL_OFFLINE:
+            if(_store_link_state(ev)){
+                _refresh_charge_complete();
+            }
             break;
 
         case FSM_RUN_SIGNAL:
@@ -505,6 +562,13 @@ STATE_DEFINE(DisplayManager, ErrorPage, FSMEvent){
             _store_charging_state(ev);
             break;
 
+        case FSM_SIGNAL_ONLINE:
+        case FSM_SIGNAL_OFFLINE:
+            if(_store_link_state(ev)){
+                _refresh_error();
+            }
+            break;
+
         case FSM_RUN_SIGNAL:
             if(_take_firmware_update_request()){
                 break;
@@ -543,6 +607,12 @@ STATE_DEFINE(DisplayManager, FirmwareUpdatePage, FSMEvent){
         case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED:
         case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR:
             _store_charging_state(ev);
+            break;
+
+        /* Shown on the next tick: this page redraws its status bar on every run */
+        case FSM_SIGNAL_ONLINE:
+        case FSM_SIGNAL_OFFLINE:
+            _store_link_state(ev);
             break;
 
         case FSM_RUN_SIGNAL:
