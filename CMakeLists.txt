@@ -84,12 +84,16 @@ add_subdirectory(src/drivers/batteryInterface)
 add_subdirectory(src/drivers/batteryInterface/mockBatteryInterface)
 add_subdirectory(src/drivers/meterInterface)
 add_subdirectory(src/drivers/meterInterface/mockMeterInterface)
+add_subdirectory(src/drivers/EM118091Meter)
+add_subdirectory(src/drivers/gpioInterface)
+add_subdirectory(src/drivers/powerControl)
 add_subdirectory(src/drivers/uart)
 add_subdirectory(src/drivers/modbus)
 add_subdirectory(src/drivers/can)
 add_subdirectory(src/drivers/chargerInterface)
 add_subdirectory(src/drivers/chargerInterface/mockChargerInterface)
 add_subdirectory(src/drivers/ystechCharger)
+add_subdirectory(src/drivers/safivoltIntegrationModule)
 
 add_subdirectory(src/services/controllers/battery_controller)
 add_subdirectory(src/services/controllers/charger_controller)
@@ -106,5 +110,5 @@ target_sources(app PRIVATE
 )
 
 # If you need mcuboot utilities
-zephyr_library_link_libraries(MCUBOOT_BOOTUTIL)
+#zephyr_library_link_libraries(MCUBOOT_BOOTUTIL)
 

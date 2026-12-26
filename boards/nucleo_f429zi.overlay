@@ -6,22 +6,49 @@
 #include <zephyr/dt-bindings/mipi_dbi/mipi_dbi.h>
 #include <zephyr/dt-bindings/spi/spi.h>
 
-&uart4 {
-	pinctrl-0 = <&uart4_tx_pc10 &uart4_rx_pc11>;
-	pinctrl-names = "default";
-	current-speed = <115200>;
+/*
+ * Screen rotation in degrees: 0 (default) or 180 (display mounted upside down).
+ * The UI pages are laid out for 480x320 landscape, so 90/270 are not supported.
+ * Change it here, or per build:
+ *   west build ... -- -DDTS_EXTRA_CPPFLAGS=-DDISPLAY_ROTATION=180
+ */
+#ifndef DISPLAY_ROTATION
+#define DISPLAY_ROTATION 0
+#endif
+
+/* MADCTL: MV (0x20, landscape) + BGR (0x08); 180 degrees adds MY (0x80) + MX (0x40) */
+#if DISPLAY_ROTATION == 0
+#define DISPLAY_MADCTL 0x28
+#elif DISPLAY_ROTATION == 180
+#define DISPLAY_MADCTL 0xE8
+#else
+#error "DISPLAY_ROTATION must be 0 or 180"
+#endif
+
+/*
+ * Clocks: the Nucleo board dts feeds the PLL from an 8 MHz HSE in bypass mode
+ * (MCO from the ST-LINK). The custom board has no such clock, so the boot hung
+ * waiting for HSE ready. Run the PLL from the internal 16 MHz HSI instead:
+ * 16 MHz / 16 * 336 / 2 = 168 MHz SYSCLK (same as before), 48 MHz on PLLQ.
+ */
+&clk_hse {
+	status = "disabled";
+};
+
+&clk_hsi {
 	status = "okay";
 };
 
-
-&uart8 {
-	pinctrl-0 = <&uart8_tx_pe1 &uart8_rx_pe0>;
-	pinctrl-names = "default";
-	current-speed = <9600>;
+&pll {
+	div-m = <16>;
+	mul-n = <336>;
+	div-p = <2>;
+	div-q = <7>;
+	clocks = <&clk_hsi>;
 	status = "okay";
 };
 
-/* Console (USART3) moved off the ST-Link VCP pins PD8/PD9 to PB10 (TX) / PB11 (RX) */
+/* Console / logs: USART3 moved from PD8/PD9 (ST-LINK VCP) to PB10 (TX) / PB11 (RX) */
 &usart3 {
 	pinctrl-0 = <&usart3_tx_pb10 &usart3_rx_pb11>;
 	pinctrl-names = "default";
@@ -34,11 +61,67 @@
 	status = "disabled";
 };
 
-&can1 {
-	pinctrl-0 = <&can1_tx_pb9 &can1_rx_pb8>;
+/* RO floats while RE is high (sending) or the transceiver is unpowered: hold RX at idle */
+&uart4_rx_pc11 {
+	bias-pull-up;
+};
+
+&uart4 {
+	pinctrl-0 = <&uart4_tx_pc10 &uart4_rx_pc11>;
 	pinctrl-names = "default";
-	bitrate = <250000>; /* 500 kbps */
+	current-speed = <9600>;
 	status = "okay";
+};
+
+/* UART7 on PE8 (TX) / PE7 (RX) */
+&uart7 {
+	pinctrl-0 = <&uart7_tx_pe8 &uart7_rx_pe7>;
+	pinctrl-names = "default";
+	current-speed = <9600>;
+	status = "okay";
+};
+
+&uart8 {
+	pinctrl-0 = <&uart8_tx_pe1 &uart8_rx_pe0>;
+	pinctrl-names = "default";
+	current-speed = <9600>;
+	status = "okay";
+};
+
+
+
+ /* Charger (slave) CAN bus: CAN2 on PB13 (TX) / PB12 (RX). CAN2 needs CAN1 enabled (shared filter bank). */
+
+&can1 {
+	pinctrl-0 = <&can1_tx_pa12 &can1_rx_pa11>;
+	pinctrl-names = "default";
+	bitrate = <250000>; /* 250 kbps */
+	status = "okay";
+};
+
+/*
+ * SIM (Safivolt Integration Module) CAN bus: CAN1 on PA12 (TX) / PA11 (RX).
+ * Transceiver power is switched by PG3, see can_pwr_ctrl below.
+ */
+&can2 {
+	pinctrl-0 = <&can2_tx_pb13 &can2_rx_pb12>;
+	pinctrl-names = "default";
+	bitrate = <250000>; /* 250 kbps */
+	status = "okay";
+};
+
+/* PB13 is Ethernet RMII TXD1 on the Nucleo board dts; it is CAN2 TX here */
+&mac {
+	status = "disabled";
+};
+
+&mdio {
+	status = "disabled";
+};
+
+/* PA11/PA12 are USB OTG FS DM/DP on the Nucleo board dts; they are CAN1 here */
+&usbotg_fs {
+	status = "disabled";
 };
 
 /*
@@ -74,7 +157,7 @@
 		compatible = "zephyr,mipi-dbi-spi";
 		spi-dev = <&spi4>;
 		dc-gpios = <&gpioc 0 GPIO_ACTIVE_HIGH>;
-		reset-gpios = <&gpiof 12 GPIO_ACTIVE_LOW>;
+		reset-gpios = <&gpioa 3 GPIO_ACTIVE_LOW>;
 		write-only;
 		#address-cells = <1>;
 		#size-cells = <0>;
@@ -86,10 +169,10 @@
 			mipi-max-frequency = <21000000>;
 			mipi-mode = "MIPI_DBI_MODE_SPI_4WIRE";
 			duplex = <SPI_FULL_DUPLEX>;
-			/* Landscape: MADCTL MV (row/column exchange) + BGR panel order */
+			/* Landscape; orientation is set by DISPLAY_ROTATION at the top of this file */
 			width = <480>;
 			height = <320>;
-			madctl = <0x28>;
+			madctl = <DISPLAY_MADCTL>;
 			invert-mode = "1-dot";
 			frmctl1 = [80 10];
 			bpc = [1F 50 00 20];
@@ -145,11 +228,82 @@
 };
 
  / {
+	/* Heartbeat LED on PA10, blinked by main() */
+	status_leds {
+		compatible = "gpio-leds";
+
+		status_led: status_led {
+			gpios = <&gpioa 10 GPIO_ACTIVE_HIGH>;
+			label = "Status LED (PA10)";
+		};
+	};
+
+	/*
+	 * RS485 1 transceiver direction pins.
+	 * RE is active low: pin low = receiver enabled.
+	 */
+	rs485_1_pins {
+		compatible = "gpio-leds";
+
+		rs485_1_de: rs485_1_de {
+			gpios = <&gpioc 6 GPIO_ACTIVE_HIGH>;
+			label = "RS485 1 DE (PC6)";
+		};
+
+		rs485_1_re: rs485_1_re {
+			gpios = <&gpioc 7 GPIO_ACTIVE_LOW>;
+			label = "RS485 1 RE (PC7)";
+		};
+	};
+
+	/*
+	 * Meter RS485 transceiver direction pins, switched by modbus.cpp.
+	 * RE is active low: pin low = receiver enabled.
+	 */
+	rs485_2_pins {
+		compatible = "gpio-leds";
+
+		rs485_2_de: rs485_2_de {
+			gpios = <&gpioc 8 GPIO_ACTIVE_HIGH>;
+			label = "RS485 2 DE (PC8)";
+		};
+
+		rs485_2_re: rs485_2_re {
+			gpios = <&gpioc 9 GPIO_ACTIVE_LOW>;
+			label = "RS485 2 RE (PC9)";
+		};
+	};
+
+	/* RS485 power switch on PB0: set high in ChargeManager::init(), low only in its destructor */
+	rs485_pwr_ctrl: rs485_pwr_ctrl {
+		compatible = "regulator-fixed";
+		regulator-name = "rs485_pwr_ctrl";
+		enable-gpios = <&gpiob 0 GPIO_ACTIVE_HIGH>;
+	};
+
+	/*
+	 * SIM CAN transceiver power switch on PG3: set high in ChargeManager::init(), low
+	 * only in its destructor.
+	 */
+	can_pwr_ctrl: can_pwr_ctrl {
+		compatible = "regulator-fixed";
+		regulator-name = "can_pwr_ctrl";
+		enable-gpios = <&gpiog 3 GPIO_ACTIVE_HIGH>;
+	};
+
 	aliases {
 		slavemodbus = &uart8;
 		slavecanbus = &can1;
+		sim-canbus = &can2;
 		hubport = &uart4;
-
+		meter-modbus = &uart7;
+		rs485-pwr-ctrl = &rs485_pwr_ctrl;
+		can-pwr-ctrl = &can_pwr_ctrl;
+		rs485-1-de = &rs485_1_de;
+		rs485-1-re = &rs485_1_re;
+		rs485-2-de = &rs485_2_de;
+		rs485-2-re = &rs485_2_re;
+		status-led = &status_led;
 	};
 
 	/**
