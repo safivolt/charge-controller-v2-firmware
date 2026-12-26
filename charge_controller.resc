@@ -14,8 +14,11 @@ include @renode/ST7796S.cs
 :Load an stm32f429 platform to be used for development
 machine LoadPlatformDescription @platforms/cpus/stm32f429.repl
 
-:Add spi4 and attach the ST7796S TFT to it (CS=PE11, DC=PC0, RESET=PF12)
+:Add spi4 and attach the ST7796S TFT to it (CS=PE11, DC=PC0, RESET=PA3)
 machine LoadPlatformDescription @renode/st7796s_display.repl
+
+:Add uart7 (meter Modbus) and uart8, which the stock platform lacks
+machine LoadPlatformDescription @renode/extra_uarts.repl
 
 :--- Firmware images ---
 :MCUboot ELF (partition@0, 64 KB at 0x08000000)

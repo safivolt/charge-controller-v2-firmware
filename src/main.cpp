@@ -20,7 +20,7 @@
 LOG_MODULE_REGISTER(cc_main, LOG_LEVEL_DBG);
 
 /* Heartbeat LED on PA10 (status-led alias in the board overlay), toggled every
- * STATUS_LED_TOGGLE_MS: 1 s period while the main loop is running.
+ * STATUS_LED_TOGGLE_MS: 1 s period while the main thread is running.
  */
 #define STATUS_LED_TOGGLE_MS 500
 
@@ -66,26 +66,43 @@ static void status_led_run(void)
 	}
 }
 
-/* The charger controller runs in its own thread, so that slow work in the main loop
- * does not delay it. Same priority as the main thread; started by main() after init.
+/* Every controller and app runs in its own thread, so that a slow one (the meter waits
+ * seconds for its replies) does not delay the others. They talk to each other through
+ * the event dispatcher. All threads are started by main() after init.
  */
-#define CHARGER_CONTROLLER_STACK_SIZE 4096
-#define CHARGER_CONTROLLER_RUN_INTERVAL_MS 100
+#define FSM_THREAD_STACK_SIZE 4096
+#define FSM_THREAD_RUN_INTERVAL_MS 100
 
-static void charger_controller_thread(void *, void *, void *)
+/* Bus I/O runs first: RS485 must be switched back to receive before the reply starts */
+#define FSM_THREAD_PRIORITY_IO 0
+#define FSM_THREAD_PRIORITY_APP 1
+
+/* Runs one state machine forever. p1 is its name, for the log */
+template <class StateMachine>
+static void fsm_thread(void *p1, void *, void *)
 {
+	const char *name = static_cast<const char *>(p1);
+
 	while(1){
 
-		if(ChargerController::get_instance()->run() != FSM_OK){
-			LOG_ERR("Error running Charger Controller");
+		if(StateMachine::get_instance()->run() != FSM_OK){
+			LOG_ERR("Error running %s", name);
 		}
 
-		k_sleep(K_MSEC(CHARGER_CONTROLLER_RUN_INTERVAL_MS));
+		k_sleep(K_MSEC(FSM_THREAD_RUN_INTERVAL_MS));
 	}
 }
 
-K_THREAD_DEFINE(charger_controller_tid, CHARGER_CONTROLLER_STACK_SIZE, charger_controller_thread,
-		NULL, NULL, NULL, CONFIG_MAIN_THREAD_PRIORITY, 0, K_TICKS_FOREVER);
+#define FSM_THREAD_DEFINE(tid, state_machine, priority)                                  \
+	K_THREAD_DEFINE(tid, FSM_THREAD_STACK_SIZE, fsm_thread<state_machine>,           \
+			(void *)#state_machine, NULL, NULL, priority, 0, K_TICKS_FOREVER)
+
+FSM_THREAD_DEFINE(battery_controller_tid, BatteryController, FSM_THREAD_PRIORITY_IO);
+FSM_THREAD_DEFINE(charger_controller_tid, ChargerController, FSM_THREAD_PRIORITY_IO);
+FSM_THREAD_DEFINE(meter_controller_tid, MeterController, FSM_THREAD_PRIORITY_IO);
+FSM_THREAD_DEFINE(hub_app_tid, HubApp, FSM_THREAD_PRIORITY_IO);
+FSM_THREAD_DEFINE(charge_manager_tid, ChargeManager, FSM_THREAD_PRIORITY_APP);
+FSM_THREAD_DEFINE(display_manager_tid, DisplayManager, FSM_THREAD_PRIORITY_APP);
 
 int main(void)
 {
@@ -132,38 +149,22 @@ int main(void)
 	}
 
 	/* Every state machine is initialized and subscribed by now */
+	k_thread_start(charge_manager_tid);
+	k_thread_start(display_manager_tid);
+	k_thread_start(battery_controller_tid);
 	k_thread_start(charger_controller_tid);
+	k_thread_start(meter_controller_tid);
+	k_thread_start(hub_app_tid);
 
+	/* Only the status LED is left for the main thread */
 	while(1){
-		
-		if(BatteryController::get_instance()->run() != FSM_OK){ 
-			LOG_ERR("Error running Battery Controller");
-		}
-
-		if(MeterController::get_instance()->run() != FSM_OK){
-			LOG_ERR("Error running Meter Controller");
-		}
-
-		if(ChargeManager::get_instance()->run() != FSM_OK){
-			LOG_ERR("Error running Charge Manager");
-		}
-
-		if(HubApp::get_instance()->run() != FSM_OK){
-			LOG_ERR("Error running Hub App");
-		}
-
-		if(DisplayManager::get_instance()->run() != FSM_OK){
-			LOG_ERR("Error running Display Manager");
-		}
 
 		if(status_led_ok){
 			status_led_run();
 		}
 
 		k_sleep(K_MSEC(100));
-
 	}
 
 	return 0;
-
 }

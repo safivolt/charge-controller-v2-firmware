@@ -91,7 +91,7 @@ A 480x320 ST7796S TFT is driven over `spi4` using Zephyr's MIPI-DBI SPI driver a
 | SDO/MISO | PE13      |
 | SDI/MOSI | PE14      |
 | DC/RS    | PD15      |
-| RESET    | PF12      |
+| RESET    | PA3       |
 | LED      | 3V3       |
 
 PE13 is the board's TIM1_CH3 PWM output, so `pwm1` is disabled in the overlay.
@@ -181,3 +181,249 @@ typedef struct hub_data{
     meter_telemetry_data_t _meter_telemetry;
 }hub_data_t;
 ```
+
+## Charge Manager
+
+Runs a charging session from start to finish. It starts and stops the `Battery Controller` and the `Charger Controller`, tracks the energy delivered and the session time, and ends the session when the requested amount is reached or the `hub` sends a stop command.
+
+It also switches on the power of the RS485 and CAN transceivers in `init()`. They stay on in every state.
+
+### States
+
+```cpp
+/**
+ * @brief Charge Manager States
+ */
+typedef enum charge_manager_states {
+    CHARGE_MANAGER_IDLE,
+    CHARGE_MANAGER_PRE_CHARGING,
+    CHARGE_MANAGER_CHARGING,
+    CHARGE_MANAGER_POST_CHARGING,
+    CHARGE_MANAGER_DONE,
+    CHARGE_MANAGER_ERROR,
+    CHARGE_MANAGER_MAX_STATES
+}charge_manager_states_t;
+```
+
+A normal session goes through `Idle -> PreCharging -> Charging -> PostCharging -> Done -> Idle`.
+
+#### Idle State
+
+Clears the data of the previous session and waits for a start command. The latest meter reading is stored, so that it can be used as the starting point of the next session.
+
+- FSM_SIGNAL_CHARGE_MANAGER_START_CHARGING - Contains the charge type (time or kWh) and the amount. Moves to PreCharging.
+- FSM_SIGNAL_CHARGE_MANAGER_STOP_CHARGING - Logged and ignored, since no session is running.
+
+#### PreCharging State
+
+Sends the start signals to the `Battery Controller` and the `Charger Controller`, then waits for both to report that they have started. Moves to Charging once both have, or to Error after 20 seconds.
+
+- FSM_SIGNAL_BATTERY_CONTROLLER_STARTED
+- FSM_SIGNAL_CHARGER_CONTROLLER_STARTED
+
+#### Charging State
+
+Sends `FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED` on entry, then `FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA` (energy and duration) on every run. On exit it sends the stop signals to both controllers.
+
+Moves to PostCharging when:
+
+- the session time reaches the requested time (time sessions)
+- the energy delivered goes above the requested kWh (kWh sessions)
+- `FSM_SIGNAL_CHARGE_MANAGER_STOP_CHARGING` is received
+
+Other signals handled:
+
+- FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY - Used to calculate the energy delivered since the session started.
+- FSM_SIGNAL_CHARGER_CONTROLLER_ERROR - Moves to Error.
+
+> N/B: `FSM_SIGNAL_BATTERY_CONTROLLER_ERROR` is not handled in this state, so a battery fault does not end the session.
+
+#### PostCharging State
+
+Waits for both controllers to report that they have stopped. Moves to Done once both have, or to Error after 20 seconds.
+
+- FSM_SIGNAL_BATTERY_CONTROLLER_STOPPED
+- FSM_SIGNAL_CHARGER_CONTROLLER_STOPPED
+- FSM_SIGNAL_CHARGER_CONTROLLER_ERROR - The charger did not confirm that it stopped. Moves to Error.
+- FSM_SIGNAL_BATTERY_CONTROLLER_ERROR - Logged only.
+
+#### Done State
+
+Sends `FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED` and transitions back to Idle.
+
+#### Error State
+
+Sends the stop signals to both controllers and `FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR`, then transitions back to Idle.
+
+## Battery Controller
+
+Handles communication with the battery through the `BatteryInterface`. It only talks to the battery during a charging session, and shares the telemetry with the other state machines.
+
+### States
+
+```cpp
+/**
+ * @brief Battery Controller States
+ */
+typedef enum battery_controller_states {
+    BATTERY_CONTROLLER_IDLE,
+    BATTERY_CONTROLLER_CONFIG,
+    BATTERY_CONTROLLER_ACTIVE,
+    BATTERY_CONTROLLER_DONE,
+    BATTERY_CONTROLLER_ERROR,
+    BATTERY_CONTROLLER_MAX_STATES
+}battery_controller_states_t;
+```
+
+#### Idle State
+
+Waits for `FSM_SIGNAL_BATTERY_CONTROLLER_START` from the `Charge Manager`, then moves to Config.
+
+#### Config State
+
+Opens the connection to the battery, and retries on every run until it succeeds. Moves to Active on success, or to Error after 5 seconds.
+
+#### Active State
+
+Sends `FSM_SIGNAL_BATTERY_CONTROLLER_STARTED` on entry. It then reads the battery on every run and sends the result in `FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY`. A failed read moves it to Error.
+
+- FSM_SIGNAL_BATTERY_CONTROLLER_STOP - Moves to Done.
+
+#### Done State
+
+Closes the connection, sends `FSM_SIGNAL_BATTERY_CONTROLLER_STOPPED` and transitions back to Idle.
+
+#### Error State
+
+Closes the connection, sends `FSM_SIGNAL_BATTERY_CONTROLLER_ERROR` with the cause (`BATTERY_CONTROLLER_ERROR_INIT` or `BATTERY_CONTROLLER_ERROR_READ`) and transitions back to Idle.
+
+## Charger Controller
+
+Starts, monitors and stops the charger through the `ChargerInterface`.
+
+### States
+
+```cpp
+/**
+ * @brief Charger Controller States
+ */
+typedef enum charger_controller_states {
+    CHARGER_CONTROLLER_IDLE,
+    CHARGER_CONTROLLER_ACTIVE,
+    CHARGER_CONTROLLER_DONE,
+    CHARGER_CONTROLLER_ERROR,
+    CHARGER_CONTROLLER_MAX_STATES
+}charger_controller_states_t;
+```
+
+#### Idle State
+
+Closes the connection to the charger on entry and waits for `FSM_SIGNAL_CHARGER_CONTROLLER_START` from the `Charge Manager`. The connection is opened on the way out: if that succeeds it moves to Active, otherwise to Error.
+
+#### Active State
+
+Sends `FSM_SIGNAL_CHARGER_CONTROLLER_STARTED` and starts the charger on entry. It then checks the charger status on every run. After a 2 second grace period, any status other than `CHARGER_STATUS_OK` is treated as a fault and moves it to Error.
+
+- FSM_SIGNAL_CHARGER_CONTROLLER_STOP - Stops the charger. Moves to Done once the charger has stopped, or to Error if the stop fails.
+
+#### Done State
+
+Sends `FSM_SIGNAL_CHARGER_CONTROLLER_STOPPED` and transitions back to Idle.
+
+#### Error State
+
+Sends `FSM_SIGNAL_CHARGER_CONTROLLER_ERROR` and transitions back to Idle.
+
+## Meter Controller
+
+Reads the energy meter through the `MeterInterface`. It runs all the time, not only during a charging session, and does not subscribe to any signals.
+
+### States
+
+```cpp
+/**
+ * @brief Meter Controller States
+ */
+typedef enum meter_controller_states {
+    METER_CONTROLLER_IDLE,
+    METER_CONTROLLER_ACTIVE,
+    METER_CONTROLLER_DONE,
+    METER_CONTROLLER_ERROR,
+    METER_CONTROLLER_MAX_STATES
+}meter_controller_states_t;
+```
+
+#### Idle State
+
+Opens the connection to the meter. Moves to Active on success, otherwise to Error.
+
+#### Active State
+
+Reads the voltage, current, power factor and kWh on every run and sends them in `FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY`. A failed read moves it to Error.
+
+#### Done State
+
+Transitions back to Idle. Not currently used, since no state moves to it.
+
+#### Error State
+
+Transitions back to Idle, which opens the connection again. The meter is therefore retried until it responds.
+
+## Display Manager
+
+Chooses the page shown on the screen and keeps its values up to date. The pages themselves are drawn in `src/ui/`. If the display fails to start, this state machine does not run.
+
+### States
+
+```cpp
+/**
+ * @brief Display Manager States
+ */
+typedef enum display_manager_states {
+    DISPLAY_MANAGER_WELCOME,
+    DISPLAY_MANAGER_HOME_PAGE,
+    DISPLAY_MANAGER_CHARGING_PAGE,
+    DISPLAY_MANAGER_CHARGE_COMPLETE_PAGE,
+    DISPLAY_MANAGER_ERROR_PAGE,
+    DISPLAY_MANAGER_FIRMWARE_UPDATE_PAGE,
+    DISPLAY_MANAGER_MAX_STATES,
+}display_manager_states_t;
+```
+
+The subscribed signals include :
+
+- FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY - Meter reading for the home page.
+- FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY - State of charge, shown as battery bars.
+- FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED, FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED and FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR - Change the page.
+- FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA - Energy and duration of the current session.
+- FSM_SIGNAL_ONLINE and FSM_SIGNAL_OFFLINE - Connection to the `hub`, shown in the status bar.
+
+#### Welcome State
+
+Shows the welcome page for 3 seconds, then moves to HomePage, or to ChargingPage if a session is already running. Data received in the meantime is kept for the next page.
+
+#### HomePage State
+
+Shows the meter reading and the price per kWh.
+
+- FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED - Moves to ChargingPage.
+- FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED or FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR - Moves to ErrorPage.
+
+#### ChargingPage State
+
+Shows the battery level, the energy delivered and the cost of the session so far.
+
+- FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED - Moves to ChargeCompletePage.
+- FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR - Moves to ErrorPage.
+
+#### ChargeCompletePage State
+
+Shows the session totals for 20 seconds, then moves to HomePage. A new session moves it to ChargingPage straight away.
+
+#### ErrorPage State
+
+Shows the status of the controller, meter and BMS with the support phone number for 30 seconds, then moves to HomePage. A new session moves it to ChargingPage straight away.
+
+#### FirmwareUpdatePage State
+
+Shows the current and new firmware versions with a countdown to the restart. Any page except Welcome moves here after `show_firmware_update()` is called. Nothing calls it yet, and no state follows this one, since the controller is expected to restart.

@@ -133,7 +133,7 @@
  *   SDO/MISO  PE13   (optional, driver is write-only)
  *   SDI/MOSI  PE14
  *   DC/RS     PC0
- *   RESET     PF12
+ *   RESET     PA3 
  *   LED/BL    3V3    (tie backlight high)
  */
 &spi4 {

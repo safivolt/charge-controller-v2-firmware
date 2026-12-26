@@ -1,0 +1,10 @@
+// UARTs used by boards/nucleo_f429zi.overlay that the stock Renode stm32f429
+// platform lacks. Without them the status register never reports "TX empty", so
+// the first write (the meter's Modbus request) blocks the main loop forever.
+
+// Meter Modbus (RS485 2)
+uart7: UART.STM32_UART @ sysbus <0x40007800, +0x100>
+    -> nvic@82
+
+uart8: UART.STM32_UART @ sysbus <0x40007C00, +0x100>
+    -> nvic@83

@@ -13,12 +13,12 @@ lcd: Video.ST7796S @ spi4
 // Keep the existing EXTI routing and additionally feed the LCD control pins.
 //   PC0  -> D/C   (lcd#0)
 //   PE11 -> CS    (lcd#1)
-//   PF12 -> RESET (lcd#2)
+//   PA3  -> RESET (lcd#2)
 gpioPortC:
     0 -> exti@0 | lcd@0
 
 gpioPortE:
     11 -> exti@11 | lcd@1
 
-gpioPortF:
-    12 -> exti@12 | lcd@2
+gpioPortA:
+    3 -> exti@3 | lcd@2
