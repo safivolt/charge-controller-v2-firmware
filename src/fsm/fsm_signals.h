@@ -25,6 +25,8 @@ enum cc_fsm_signals : unsigned int {
         /* HUB APP SIGNALS*/
         FSM_SIGNAL_CHARGE_MANAGER_START_CHARGING,
         FSM_SIGNAL_CHARGE_MANAGER_STOP_CHARGING,
+        FSM_SIGNAL_ONLINE,  /* sent on every heartbeat received from the hub */
+        FSM_SIGNAL_OFFLINE, /* sent once when heartbeats stop for HUB_HEARTBEAT_TIMEOUT_MS */
 
         /* METER CONTROLLER SIGNALS */
         FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY,
