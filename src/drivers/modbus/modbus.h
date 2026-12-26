@@ -5,6 +5,7 @@
 #include <zephyr/device.h>
 
 #include <phy_interface.h>
+#include <power_control.h>
 
 /**
  * @brief Modbus Error codes
@@ -71,6 +72,34 @@ class Modbus {
          */
         struct k_mutex modbus_mutex;
 
+        /**
+         * @brief RS485 driver enable (DE) control, nullptr if not used, and its pin number
+         * 
+         */
+        PowerControl *de_ctrl;
+        uint32_t de_pin;
+
+        /**
+         * @brief RS485 receiver enable (RE) control, nullptr if not used, and its pin number
+         * 
+         */
+        PowerControl *re_ctrl;
+        uint32_t re_pin;
+
+        /**
+         * @brief Switch the RS485 transceiver to transmit (DE high, RE high)
+         * 
+         * @return unsigned int operation error code
+         */
+        unsigned int set_transmit_mode();
+
+        /**
+         * @brief Switch the RS485 transceiver to receive (DE low, RE low)
+         * 
+         * @return unsigned int operation error code
+         */
+        unsigned int set_receive_mode();
+
         
     public:
 
@@ -78,9 +107,17 @@ class Modbus {
          * @brief Default constructor for an Modbus object
          * @param phy_device Pointer to the physical device structure
          * @param mode modbus mode (MASTER or SLAVE)
+         * @param de_ctrl control for the RS485 driver enable pin, nullptr if not used
+         * @param de_pin driver enable pin number within its port
+         * @param re_ctrl control for the RS485 receiver enable pin, nullptr if not used
+         * @param re_pin receiver enable pin number within its port
          * 
+         * Both pins are driven high to transmit and low to receive (RE is active low on
+         * the transceiver). The control objects must outlive this object.
          */
-        Modbus(PhyInterface *phy_interface, modbus_mode mode);
+        Modbus(PhyInterface *phy_interface, modbus_mode mode,
+               PowerControl *de_ctrl = nullptr, uint32_t de_pin = 0,
+               PowerControl *re_ctrl = nullptr, uint32_t re_pin = 0);
 
 
         /**

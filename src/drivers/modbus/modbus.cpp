@@ -6,6 +6,9 @@
 #define MODBUS_MINIMUM_CMD_LEN 8
 #define MODBUS_RESPONSE_MAX_LEN 256
 
+/* Maximum time for the last bytes to leave the phy after write() returns */
+#define MODBUS_TX_COMPLETE_TIMEOUT_MS 20
+
 
 LOG_MODULE_REGISTER(cc_modbus, LOG_LEVEL_DBG);
 
@@ -88,11 +91,58 @@ static void Modbus_GetCRC16(unsigned char *RxBuffer,unsigned short usLength,unsi
 }
 
 
-Modbus::Modbus(PhyInterface *phy_interface, modbus_mode mode) : phy_interface(phy_interface) {
+Modbus::Modbus(PhyInterface *phy_interface, modbus_mode mode,
+               PowerControl *de_ctrl, uint32_t de_pin,
+               PowerControl *re_ctrl, uint32_t re_pin) : phy_interface(phy_interface),
+                                                         de_ctrl(de_ctrl), de_pin(de_pin),
+                                                         re_ctrl(re_ctrl), re_pin(re_pin) {
 
 }
 
+unsigned int Modbus::set_transmit_mode() {
+
+	/* Receiver off first (RE high), so that our own request is not received */
+	if(re_ctrl != nullptr && re_ctrl->set_pin_state(re_pin, true) != CC_GPIO_OK) {
+		LOG_ERR("Failed to disable RS485 receiver");
+		return MODBUS_ERROR_WRITE;
+	}
+
+	if(de_ctrl != nullptr && de_ctrl->set_pin_state(de_pin, true) != CC_GPIO_OK) {
+		LOG_ERR("Failed to enable RS485 driver");
+		return MODBUS_ERROR_WRITE;
+	}
+
+	k_sleep(K_MSEC(1)); /* Let the pins settle */
+
+	return MODBUS_OK;
+}
+
+unsigned int Modbus::set_receive_mode() {
+
+	unsigned int err = MODBUS_OK;
+
+	/* Release the bus first (DE low). Try both pins even if one fails */
+	if(de_ctrl != nullptr && de_ctrl->set_pin_state(de_pin, false) != CC_GPIO_OK) {
+		LOG_ERR("Failed to disable RS485 driver");
+		err = MODBUS_ERROR_READ;
+	}
+
+	if(re_ctrl != nullptr && re_ctrl->set_pin_state(re_pin, false) != CC_GPIO_OK) {
+		LOG_ERR("Failed to enable RS485 receiver");
+		err = MODBUS_ERROR_READ;
+	}
+
+	k_sleep(K_MSEC(1)); /* Let the pins settle */
+
+	return err;
+}
+
 unsigned int Modbus::init() {
+
+	/* Listen by default. This also configures the DE and RE pins as outputs */
+	if(set_receive_mode() != MODBUS_OK) {
+		return MODBUS_ERROR_INIT;
+	}
 
 	int ret = phy_interface->open();
 
@@ -128,15 +178,39 @@ unsigned int Modbus::execute_transaction(modbus_op_ctx_t ctx, modbus_op_resp_t &
 	Modbus_GetCRC16(request_payload, 6, &request_payload[7], &request_payload[6]);
 
 	
+	if(set_transmit_mode() != MODBUS_OK) {
+		set_receive_mode();
+		k_mutex_unlock(&modbus_mutex);
+		return MODBUS_ERROR_WRITE;
+	}
+
 	/* Send the request */
 	int ret = phy_interface->write(request_payload, sizeof(request_payload));
+
+	/* write() returns before the last bytes are on the wire: wait, or DE would cut them off */
+	unsigned int tx_err = PHY_OK;
+	if(de_ctrl != nullptr || re_ctrl != nullptr) {
+		tx_err = phy_interface->wait_tx_complete(MODBUS_TX_COMPLETE_TIMEOUT_MS);
+		if(tx_err != PHY_OK) {
+			LOG_ERR("Failed to wait for UART transmission to complete, Err %d", tx_err);
+			set_receive_mode();
+			k_mutex_unlock(&modbus_mutex);
+			return MODBUS_ERROR_WRITE;
+		}
+	}
+	
+	if(set_receive_mode() != MODBUS_OK || tx_err != PHY_OK) {
+		LOG_ERR("Failed to switch RS485 to receive after sending");
+		k_mutex_unlock(&modbus_mutex);
+		return MODBUS_ERROR_WRITE;
+	}
 
 	if(ret == 0) {
 		LOG_ERR("Failed to write request payload to physical interface");
 		return MODBUS_ERROR_WRITE;
 	}
 	/* Thread safe delay */
-	k_sleep(K_MSEC(100));
+	k_sleep(K_MSEC(1000));
 
 	/* Clear the data buffer */
 	memset(modbus_data_buffer, 0, MODBUS_RESPONSE_MAX_LEN);
@@ -145,7 +219,7 @@ unsigned int Modbus::execute_transaction(modbus_op_ctx_t ctx, modbus_op_resp_t &
 	ret = phy_interface->read(modbus_data_buffer, MODBUS_RESPONSE_MAX_LEN);
 
 	if(ret < MODBUS_MINIMUM_CMD_LEN) {
-		LOG_ERR("Data read failed");
+		LOG_ERR("Data read failed, ret = %d, expected at least %d bytes", ret, MODBUS_MINIMUM_CMD_LEN);
 		return MODBUS_ERROR_READ;
 	}
 	
@@ -154,7 +228,7 @@ unsigned int Modbus::execute_transaction(modbus_op_ctx_t ctx, modbus_op_resp_t &
 	 */
 
 	/* Check the number of bytes reeived */
-	uint8_t data_bytes_received = modbus_data_buffer[3];
+	uint8_t data_bytes_received = modbus_data_buffer[2];
 
 	if(sizeof(resp.data) < data_bytes_received) {
 		LOG_ERR("Data buffer not enough");
@@ -164,24 +238,21 @@ unsigned int Modbus::execute_transaction(modbus_op_ctx_t ctx, modbus_op_resp_t &
 	uint8_t calculated_crc_16[2];
 
 	/* calculate CRC */
-	Modbus_GetCRC16(modbus_data_buffer, (data_bytes_received + 4), &calculated_crc_16[1], &calculated_crc_16[0]);
+	Modbus_GetCRC16(modbus_data_buffer, (data_bytes_received + 3), &calculated_crc_16[1], &calculated_crc_16[0]);
 
 	/* Compare to confirm received CRC matches calculated crc */
-	if(modbus_data_buffer[4 + data_bytes_received] != calculated_crc_16[0] ||
-		modbus_data_buffer[4 + data_bytes_received + 1] != calculated_crc_16[1]){
+	if(modbus_data_buffer[3 + data_bytes_received] != calculated_crc_16[0] ||
+		modbus_data_buffer[3 + data_bytes_received + 1] != calculated_crc_16[1]){
 			LOG_ERR("CRC compute error, calculated : %02X H %02X L, received : %02X H, %02X L", calculated_crc_16[1], calculated_crc_16[0], modbus_data_buffer[4 + data_bytes_received + 1], modbus_data_buffer[4 + data_bytes_received] );
 			return MODBUS_ERROR_CRC_FAIL;
 		}
-
-	/* CRC is okay, get the received data and push to modbus response buffer */
+	
 	/* Ensure the buffer is empty */
 	memset(resp.data, 0 , MODBUS_RESPONSE_MAX_LEN);
 	/* Write to the buffer */
-	memcpy(resp.data, (modbus_data_buffer + 4), data_bytes_received);
+	memcpy(resp.data, (modbus_data_buffer + 3), data_bytes_received);
 	/* Write the size of the data received*/
 	resp.size = data_bytes_received;
-
-	LOG_INF("Rx : %d bytes", data_bytes_received);
 
 	k_mutex_unlock(&modbus_mutex);
 
@@ -226,6 +297,3 @@ Modbus::~Modbus() {
 		LOG_ERR("Failed to close physical interface for modbus communication, Code: %d", ret);
 	}
 }
-
-
-
