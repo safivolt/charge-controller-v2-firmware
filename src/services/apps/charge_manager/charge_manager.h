@@ -6,6 +6,7 @@
 #include <fsm_signals.h>
 
 #include <meter_controller.h>
+#include <power_control.h>
 
 /**
  * @brief Charge Manager states
@@ -64,11 +65,32 @@ class ChargeStartEvent : public FSMEvent {
 };
 
 /**
+ * @brief Event to handle charging session data, including energy delivered and duration
+ * 
+ */
+class ChargeSessionDataEvent : public FSMEvent {
+
+    public:
+        ChargeSessionDataEvent(double energy_kwh, int64_t duration) : FSMEvent(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA),
+                                                                        energy_kwh(energy_kwh),
+                                                                        duration(duration)
+        {
+
+        }
+
+        double energy_kwh;
+        int64_t duration;
+};
+
+/**
  * @brief Store the context of a charging session
  */
 typedef struct charge_session_ctx {
     start_charge_data_t _start_charge_data;
     double start_kwh;
+    int64_t session_duration;
+    double energy_delivered;
+    
 }charge_session_ctx_t;
 
 /**
@@ -82,6 +104,11 @@ class ChargeManager : public FStateMachine {
 
         /* State duration tracker */
         int64_t state_timer = 0;
+
+        PowerControl RS485_power_ctrl;
+
+        /* SIM CAN transceiver power (PG3) */
+        PowerControl CAN_pwr_ctrl;
 
         /* Context of current charging session */
         charge_session_ctx_t session_ctx;

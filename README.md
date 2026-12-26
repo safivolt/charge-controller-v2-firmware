@@ -80,6 +80,38 @@ $ west flash \
     --hex-file build/zephyr/zephyr.signed.hex
 ```
 
+### Display (ST7796S + LVGL)
+
+A 480x320 ST7796S TFT is driven over `spi4` using Zephyr's MIPI-DBI SPI driver and LVGL (see `boards/nucleo_f429zi.overlay` and `src/ui/`).
+
+| LCD pin  | Nucleo pin |
+|----------|-----------|
+| CS       | PE11      |
+| SCK      | PE12      |
+| SDO/MISO | PE13      |
+| SDI/MOSI | PE14      |
+| DC/RS    | PD15      |
+| RESET    | PF12      |
+| LED      | 3V3       |
+
+PE13 is the board's TIM1_CH3 PWM output, so `pwm1` is disabled in the overlay.
+
+LVGL is trimmed to the label widget to fit the 256 KB MCUboot slot. Re-enable widgets in `prj.conf` as the UI grows and watch the `FLASH` usage line of the build.
+
+### Emulate in Renode
+
+The screen is emulated by a custom peripheral (`renode/ST7796S.cs`) wired to `spi4` (added to the platform, as stock Renode lacks it) and the DC/CS/RESET GPIOs (`renode/st7796s_display.repl`). From this directory, after building:
+
+```bash
+$ renode charge_controller.resc
+```
+
+A window titled `spi4.lcd` shows the screen. To grab it headless (e.g. in CI), use the Renode monitor:
+
+```
+(charger_controller) sysbus.spi4.lcd SaveScreenshot @/tmp/lcd.png
+```
+
 # State Machines
 
 ## Hub App

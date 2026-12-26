@@ -5,6 +5,8 @@ typedef enum meter_errors {
     METER_OK,
     METER_ERROR_OPEN,
     METER_ERROR_CLOSE,
+    METER_ERROR_INIT,
+    METER_ERROR_READ,
 }metter_errors_t;
 
 /**

@@ -69,6 +69,12 @@ class HubApp : public FStateMachine {
         /* Data to be shared with the Hub */
         hub_data_t _hub_data;
 
+        /* Uptime of the last heartbeat from the hub (or of start-up, before the first one) */
+        int64_t _last_heartbeat_ms = 0;
+
+        /* True once FSM_SIGNAL_OFFLINE has been sent, until the next heartbeat */
+        bool _offline_reported = false;
+
         /* Maximum number of states of the state machine */
         unsigned int ST_MAX_STATES = hub_app_states::HUB_APP_MAX_STATES;
 

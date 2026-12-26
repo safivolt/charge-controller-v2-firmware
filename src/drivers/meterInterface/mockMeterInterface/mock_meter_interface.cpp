@@ -48,8 +48,8 @@ void MockMeterInterface::update_telemetry(struct k_work *work){
         return;
     }
 
-    MockMeterInterface::get_instance()->_mock_meter_telemetry.voltage = 240;
-    MockMeterInterface::get_instance()->_mock_meter_telemetry.current = 10;
+    MockMeterInterface::get_instance()->_mock_meter_telemetry.voltage = 240.567;
+    MockMeterInterface::get_instance()->_mock_meter_telemetry.current = 10.54;
     MockMeterInterface::get_instance()->_mock_meter_telemetry.power_factor = 0.99;
     MockMeterInterface::get_instance()->_mock_meter_telemetry.kwh = ( MockMeterInterface::get_instance()->_mock_meter_telemetry.voltage *
                                                                         MockMeterInterface::get_instance()->_mock_meter_telemetry.current *

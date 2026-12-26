@@ -7,6 +7,11 @@
 #define CHARGER_POLL_INTERVAL_MSEC 500
 #define CAN_ID_RX_MSG2 0x18FF50E5
 
+/* Stop command: attempts, and how long each one waits to be acknowledged. The total (5 s)
+ * must stay below the charge manager's post-charging timeout */
+#define CHARGER_STOP_ATTEMPTS 10
+#define CHARGER_STOP_ACK_TIMEOUT_MSEC 500
+
 /* ================= J1939 COMMON ================= */
 
 #define CAN_PRIORITY        6
@@ -29,8 +34,8 @@
 
 LOG_MODULE_REGISTER(cc_ystech, LOG_LEVEL_DBG);
 
-uint8_t normal_charge_start_command[8] = {0x03, 0x48, 0x00, 0x64, 0x00, 0x00,0x00,0x00}; /* Charge at 84V, 10A */
-uint8_t charge_stop_command[8] = {0x03, 0x48, 0x00, 0x64, 0x01, 0x00,0x00,0x00};
+uint8_t normal_charge_start_command[8] = {0x03, 0x48, 0x00, 0xFA, 0x00, 0x00,0x00,0x00}; /* Charge at 84V, 10A */
+uint8_t charge_stop_command[8] = {0x03, 0x48, 0x00, 0xFA, 0x01, 0x00,0x00,0x00};
 
 static atomic_t work_enabled = ATOMIC_INIT(0);
 
@@ -67,7 +72,13 @@ unsigned int YstechCharger::open(){
 }
 
 
-unsigned int YstechCharger::start(){ 
+unsigned int YstechCharger::start(){
+
+    /* A stop command that was never acknowledged may still be queued from the last session */
+    if(can_interface.flush_tx() != PHY_OK){
+        LOG_ERR("Failed to restart CAN before charging");
+        return CHARGER_ERROR_START_FAIL;
+    }
 
     atomic_set(&work_enabled, 1);
 
@@ -119,12 +130,25 @@ unsigned int YstechCharger::stop(){
         return CHARGER_ERROR_STOP_FAIL;
     }
 
-    if(can_interface.write(charge_stop_command, sizeof(charge_stop_command)) != PHY_OK){
-        LOG_WRN("Failed to send stop command");
-        return CHARGER_ERROR_STOP_FAIL;
+    for(int attempt = 0; attempt < CHARGER_STOP_ATTEMPTS; attempt++){
+
+        /* Discard queued start commands, so that none can reach the charger after the stop */
+        if(can_interface.flush_tx() == PHY_OK &&
+           can_interface.write(charge_stop_command, sizeof(charge_stop_command)) == PHY_OK){
+
+            if(can_interface.wait_tx_complete(CHARGER_STOP_ACK_TIMEOUT_MSEC) == PHY_OK){
+                LOG_INF("Stop command acknowledged");
+                return CHARGER_OK;
+            }
+        }else{
+            k_msleep(CHARGER_STOP_ACK_TIMEOUT_MSEC);
+        }
     }
 
-    return CHARGER_OK;
+    /* The last stop command stays queued: the hardware sends it if the bus comes back */
+    LOG_ERR("Stop command not acknowledged after %d attempts", CHARGER_STOP_ATTEMPTS);
+
+    return CHARGER_ERROR_STOP_FAIL;
 }
 
 unsigned int YstechCharger::close(){
@@ -159,6 +183,10 @@ void YstechCharger::poll_charger(struct k_work *work){
 
 void YstechCharger::rx_callback(const struct device *dev, struct can_frame *frame, void *user_data){
 
+    /* Logged before the length check, so that short frames are shown too */
+    // LOG_WRN("RX frame id=0x%08x dlc=%d", (unsigned int)frame->id, frame->dlc);
+    // LOG_HEXDUMP_WRN(frame->data, MIN(can_dlc_to_bytes(frame->dlc), sizeof(frame->data)), "RX payload:");
+
     if (frame->dlc < 5) {
 		LOG_WRN("RX frame too short (dlc=%d)", frame->dlc);
 		return;
@@ -169,7 +197,11 @@ void YstechCharger::rx_callback(const struct device *dev, struct can_frame *fram
 	YstechCharger::get_instance()->charger_telemetry.voltage = ((frame->data[0] << 8) | frame->data[1]) * 0.1f;
 	YstechCharger::get_instance()->charger_telemetry.current = ((frame->data[2] << 8) | frame->data[3]) * 0.1f;
 	YstechCharger::get_instance()->charger_telemetry.status  = frame->data[4];
- 
+
+    // LOG_DBG("Charger telemetry: voltage=%.1f V current=%.1f A status=0x%02x",
+    //         YstechCharger::get_instance()->charger_telemetry.voltage,
+    //         YstechCharger::get_instance()->charger_telemetry.current,
+    //         YstechCharger::get_instance()->charger_telemetry.status);
 }
 
 charger_data_t YstechCharger::get_telemetry() const{

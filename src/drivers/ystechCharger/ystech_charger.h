@@ -6,15 +6,6 @@
 #include <charger_interface.h>
 #include <can_driver.h>
 
-/**
- * @brief Data received from the charger
- * 
- */
-typedef struct charger_data {
-    double voltage;
-    double current;
-    uint8_t status;
-}charger_data_t;
 
 class YstechCharger : public ChargerInterface {
 

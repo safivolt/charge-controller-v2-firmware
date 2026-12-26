@@ -53,6 +53,21 @@ class PhyInterface {
         virtual unsigned int ioctl(void* data, unsigned int cmd){ return 0;}
 
         /**
+         * @brief Wait until all written data has physically left the device
+         * 
+         * @param timeout_ms maximum time to wait in milliseconds
+         * @return unsigned int PHY_OK once sent, PHY_ERROR_WRITE on timeout or failure
+         */
+        virtual unsigned int wait_tx_complete(uint32_t timeout_ms){ return PHY_OK;}
+
+        /**
+         * @brief Get the number of received bytes waiting to be read
+         * 
+         * @return unsigned int number of bytes, 0 if none or not supported
+         */
+        virtual unsigned int rx_count(){ return 0;}
+
+        /**
          * @brief Check if data is available to read
          * 
          * @return true 
