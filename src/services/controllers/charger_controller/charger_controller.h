@@ -49,6 +49,12 @@ class ChargerController : public FStateMachine {
          */
         ChargerInterface* charger_interface = nullptr;
 
+        /**
+         * @brief Info received from the charger
+         * 
+         */
+        charger_data_t charger_data;
+
     public:
 
         /**

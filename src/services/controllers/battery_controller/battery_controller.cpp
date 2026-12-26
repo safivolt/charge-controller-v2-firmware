@@ -3,6 +3,7 @@
 #include <battery_controller.h>
 #include <ecobodaa_bms.h>
 #include <mock_battery_interface.h>
+#include <SIM.h>
 
 #include <event_dispatcher.h>
 
@@ -43,7 +44,8 @@ fsm_error_t BatteryController::init(){
 
     fsm_error_t err = FStateMachine::init();
 
-    battery_interface = MockBatteryInterface::get_instance();
+    //battery_interface = MockBatteryInterface::get_instance();
+    battery_interface = SIM::get_instance();
 
     subscribe_signal(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_START);
     subscribe_signal(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_STOP);

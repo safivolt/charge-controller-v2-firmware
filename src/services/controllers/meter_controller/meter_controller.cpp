@@ -2,6 +2,7 @@
 
 #include <meter_controller.h>
 #include <mock_meter_interface.h>
+#include <em118091.h>
 
 #include <event_dispatcher.h>
 
@@ -37,7 +38,8 @@ fsm_error_t MeterController::init(){
 
     fsm_error_t err = FStateMachine::init();
 
-    _meter_interface = MockMeterInterface::get_instance();
+    //_meter_interface = MockMeterInterface::get_instance();
+    _meter_interface = EM118091Meter::get_instance();
 
     if(_meter_interface == nullptr){
         return FSM_ERROR;
