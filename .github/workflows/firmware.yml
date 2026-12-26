@@ -91,7 +91,7 @@ jobs:
           SIGNING_KEY: ${{ secrets.CC_MCUBOOT_SIGNING_KEY }}
         run: |
           if [ -z "$SIGNING_KEY" ]; then
-            echo "::error::The MCUBOOT_SIGNING_KEY secret is not set"
+            echo "::error::The CC_MCUBOOT_SIGNING_KEY secret is not set"
             exit 1
           fi
           umask 077
