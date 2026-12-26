@@ -18,7 +18,5 @@ uint64_t cc_get_device_uid(){
 
     }
 
-    value  = 0xC0FFEE;
-
     return value;
 }
