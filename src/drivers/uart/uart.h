@@ -76,6 +76,21 @@ class Uart  : public PhyInterface {
         unsigned int read(uint8_t *data_buffer, uint16_t data_length) override;
 
         /**
+         * @brief Wait until the last written byte, including its stop bit, has been sent
+         * 
+         * @param timeout_ms maximum time to wait in milliseconds
+         * @return unsigned int PHY_OK once sent, PHY_ERROR_WRITE on timeout or failure
+         */
+        unsigned int wait_tx_complete(uint32_t timeout_ms) override;
+
+        /**
+         * @brief Get the number of received bytes waiting to be read
+         * 
+         * @return unsigned int number of bytes
+         */
+        unsigned int rx_count() override;
+
+        /**
          * @brief Check if data is available to read
          * 
          * @return true 

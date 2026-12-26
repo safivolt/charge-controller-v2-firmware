@@ -71,6 +71,35 @@ unsigned int Uart::read(uint8_t *data_buffer, uint16_t data_length) {
     return bytes_read;
 }
 
+unsigned int Uart::wait_tx_complete(uint32_t timeout_ms) {
+
+    int64_t start = k_uptime_get();
+    int ret;
+
+    /* 1 = complete, 0 = still sending, negative = not supported */
+    while((ret = uart_irq_tx_complete(this->uart_device)) == 0) {
+
+        if((k_uptime_get() - start) >= timeout_ms) {
+            LOG_ERR("Timed out waiting for UART transmission to complete");
+            return PHY_ERROR_WRITE;
+        }
+
+        k_busy_wait(10);
+    }
+
+    if(ret < 0) {
+        LOG_ERR("Failed to check UART transmission status: %d", ret);
+        return PHY_ERROR_WRITE;
+    }
+
+    return PHY_OK;
+}
+
+unsigned int Uart::rx_count() {
+
+    return this->rx_buffer_index;
+}
+
 bool Uart::rx_available() {
 
     return this->rx_buffer_index > 0;
