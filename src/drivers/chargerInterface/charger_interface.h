@@ -1,6 +1,8 @@
 #ifndef _CHARGE_CONTROLLER_CHARGER_INTERFACE_H
 #define _CHARGE_CONTROLLER_CHARGER_INTERFACE_H
 
+#include <stdint.h>
+
 /**
  * @brief Charger errors
  * 
@@ -25,6 +27,15 @@ enum charger_configs : unsigned int {
     CHARGER_GET_TELEMETRY,
 };
 
+/**
+ * @brief Data received from the charger
+ * 
+ */
+typedef struct charger_data {
+    double voltage;
+    double current;
+    uint8_t status;
+}charger_data_t;
 
 class ChargerInterface {
 
