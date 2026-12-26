@@ -1,0 +1,6 @@
+[submodule "FSM"]
+	path = FSM
+	url = https://github.com/safivolt/FSM.git
+[submodule "safi-talk"]
+	path = safi-talk
+	url = https://github.com/safivolt/safi-talk.git

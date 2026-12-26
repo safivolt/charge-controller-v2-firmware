@@ -1,0 +1,174 @@
+#ifndef _CHARGE_CONTROLLER_CHARGE_MANAGER_H
+#define _CHARGE_CONTROLLER_CHARGE_MANAGER_H
+
+#include <zephyr/kernel.h>
+#include "fsm.h"
+#include <fsm_signals.h>
+
+#include <meter_controller.h>
+#include <power_control.h>
+
+/**
+ * @brief Charge Manager states
+ */
+typedef enum charge_manager_states {
+    CHARGE_MANAGER_IDLE,
+    CHARGE_MANAGER_PRE_CHARGING,
+    CHARGE_MANAGER_CHARGING,
+    CHARGE_MANAGER_POST_CHARGING,
+    CHARGE_MANAGER_DONE,
+    CHARGE_MANAGER_ERROR,
+    CHARGE_MANAGER_MAX_STATES
+}charge_manager_states_t;
+
+/**
+ * @brief Charge manager response events
+ */
+enum response_events : unsigned int {
+    RESPONSE_EVENT_BATTERY_CONTROLLER_STARTED,
+    RESPONSE_EVENT_CHARGER_CONTROLLER_STARTED,
+    RESPONSE_EVENT_BATTERY_CONTROLLER_STOPPED,
+    RESPONSE_EVENT_CHARGER_CONTROLLER_STOPPED
+};
+
+/**
+ * @brief Type of charging session
+ */
+typedef enum charge_type {
+    CHARGE_TYPE_TIME,
+    CHARGE_TYPE_KWH,
+}charge_type_t;
+
+/**
+ * @brief Data used to start a charging session
+ */
+typedef struct start_charge_data{
+    charge_type_t type;
+    uint64_t charge_time_ms;
+    double charge_kwh;
+}start_charge_data_t;
+
+/**
+ * @brief Event to handle starting of a charging session
+ * 
+ */
+class ChargeStartEvent : public FSMEvent {
+
+    public: 
+        ChargeStartEvent(start_charge_data_t data) : FSMEvent(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_START_CHARGING),
+                                                    data(data)
+        {
+
+        }
+        
+        start_charge_data_t data;
+};
+
+/**
+ * @brief Event to handle charging session data, including energy delivered and duration
+ * 
+ */
+class ChargeSessionDataEvent : public FSMEvent {
+
+    public:
+        ChargeSessionDataEvent(double energy_kwh, int64_t duration) : FSMEvent(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA),
+                                                                        energy_kwh(energy_kwh),
+                                                                        duration(duration)
+        {
+
+        }
+
+        double energy_kwh;
+        int64_t duration;
+};
+
+/**
+ * @brief Store the context of a charging session
+ */
+typedef struct charge_session_ctx {
+    start_charge_data_t _start_charge_data;
+    double start_kwh;
+    int64_t session_duration;
+    double energy_delivered;
+    
+}charge_session_ctx_t;
+
+/**
+ * @brief Charge Manager state machine class
+ */
+class ChargeManager : public FStateMachine {
+
+    private:
+        /* Event object to store responses from controllers */
+        struct k_event _response_signal_evt;
+
+        /* State duration tracker */
+        int64_t state_timer = 0;
+
+        PowerControl RS485_power_ctrl;
+
+        /* SIM CAN transceiver power (PG3) */
+        PowerControl CAN_pwr_ctrl;
+
+        /* Context of current charging session */
+        charge_session_ctx_t session_ctx;
+
+        /* Meter telemetry data */
+        meter_telemetry_t _meter_telemetry;
+
+        /* Maximum number of states of the state machine */
+        unsigned int ST_MAX_STATES = charge_manager_states::CHARGE_MANAGER_MAX_STATES;
+
+        STATE_DECLARE(ChargeManager, Idle, FSMEvent);
+        STATE_DECLARE(ChargeManager, PreCharging, FSMEvent);
+        STATE_DECLARE(ChargeManager, Charging, FSMEvent);
+        STATE_DECLARE(ChargeManager, PostCharging, FSMEvent);
+        STATE_DECLARE(ChargeManager, Done, FSMEvent);
+        STATE_DECLARE(ChargeManager, Error, FSMEvent);
+
+        BEGIN_STATE_MAP
+        STATE_MAP_ENTRY(&Idle)
+        STATE_MAP_ENTRY(&PreCharging)
+        STATE_MAP_ENTRY(&Charging)
+        STATE_MAP_ENTRY(&PostCharging)
+        STATE_MAP_ENTRY(&Done)
+        STATE_MAP_ENTRY(&Error)
+        END_STATE_MAP
+        
+        /**
+         * @brief Construct a new Charge Manager object
+         * 
+         */
+        ChargeManager();
+
+    public:
+
+        /**
+         * @brief Initialize State Machine
+         * @return fsm_error_t init return status
+         */
+        fsm_error_t init();
+
+        /**
+         * @brief Run the state machine
+         * 
+         * @return fsm_error_t  run return status
+         */
+        fsm_error_t run();
+
+        /**
+         * @brief Get the default instance of the charge manager
+         * 
+         * @return ChargeManager* default instance of the charge manager
+         */
+        static ChargeManager* get_instance();
+
+        /**
+         * @brief Destroy the Charge Manager object
+         * 
+         */
+        ~ChargeManager();
+
+};
+
+#endif //_CHARGE_CONTROLLER_CHARGE_MANAGER_H

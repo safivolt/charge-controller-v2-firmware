@@ -1,0 +1,65 @@
+:Name : charger_controller
+:Description : Renode script to emulate the charge-controller firmware (MCUboot + Zephyr app)
+
+using sysbus
+
+:Create a charge-controller machine
+$name?="charger_controller"
+$root?=.
+mach create $name
+
+:Compile the ST7796S SPI display model
+include @renode/ST7796S.cs
+
+:Load an stm32f429 platform to be used for development
+machine LoadPlatformDescription @platforms/cpus/stm32f429.repl
+
+:Add spi4 and attach the ST7796S TFT to it (CS=PE11, DC=PC0, RESET=PA3)
+machine LoadPlatformDescription @renode/st7796s_display.repl
+
+:Add uart7 (meter Modbus) and uart8, which the stock platform lacks
+machine LoadPlatformDescription @renode/extra_uarts.repl
+
+:--- Firmware images ---
+:MCUboot ELF (partition@0, 64 KB at 0x08000000)
+$boot_elf?=@bootloader/bootloader.elf
+
+:Signed app image for slot0 (partition@20000, 256 KB)
+$app_bin?=@build/zephyr/zephyr.signed.bin
+
+:Upgrade image for slot1 (partition@60000, 256 KB), padded and with trailer
+$slot1_bin?=@build/zephyr/zephyr.signed.bin
+
+:--- Flash addresses (flash base 0x08000000 + partition offset) ---
+$slot0_addr?=0x08020000
+$slot1_addr?=0x08060000
+
+:Configure a serial console on usart3 to enable logging
+showAnalyzer sysbus.usart3
+
+:Open a window showing the emulated ST7796S screen
+showAnalyzer sysbus.spi4.lcd
+
+:Create a virtual safitalk interface on the host machine
+emulation CreateUartPtyTerminal "term" "/tmp/safitalk"
+connector Connect sysbus.uart4 term
+
+:Macros to provision the slots
+macro load_slot0
+"""
+sysbus LoadBinary $app_bin $slot0_addr
+"""
+
+macro load_slot1
+"""
+sysbus LoadBinary $slot1_bin $slot1_addr
+"""
+
+:Load MCUboot (sets the reset vector), then provision slot0
+sysbus LoadELF $boot_elf
+runMacro $load_slot0
+
+:Uncomment to provision slot1 and test an upgrade
+:runMacro $load_slot1
+
+start
