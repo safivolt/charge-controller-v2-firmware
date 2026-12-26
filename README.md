@@ -80,6 +80,28 @@ $ west flash \
     --hex-file build/zephyr/zephyr.signed.hex
 ```
 
+### CI builds (GitHub Actions)
+
+`.github/workflows/firmware.yml` runs on every push or merge to these branches:
+
+| Branch | Result |
+|--------|--------|
+| `develop` | Builds the firmware |
+| `staging`, `main` | Builds the firmware and uploads the artifacts below |
+
+Each artifact contains a `.hex` and a `.bin` file. Download them from the run's page under the `Actions` tab.
+
+| Artifact | Contents | `.bin` flash address |
+|----------|----------|----------------------|
+| `bootloader-...` | Prebuilt MCUboot from `bootloader/` | `0x08000000` |
+| `signed-...` | Signed application image | `0x08020000` |
+| `merged-...` | Bootloader and signed image, for a blank board | `0x08000000` |
+
+The repository needs two secrets:
+
+- `CC_MCUBOOT_SIGNING_KEY` - The full text of `certs/charge_controller_rsa.pem`. It must match the key built into the bootloader.
+- `SUBMODULES_TOKEN` - A GitHub token with read access to the contents of this repository, `FSM` and `safi-talk`.
+
 ### Display (ST7796S + LVGL)
 
 A 480x320 ST7796S TFT is driven over `spi4` using Zephyr's MIPI-DBI SPI driver and LVGL (see `boards/nucleo_f429zi.overlay` and `src/ui/`).
