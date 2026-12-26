@@ -16,6 +16,9 @@
 
 LOG_MODULE_REGISTER(cc_hub_app, LOG_LEVEL_DBG);
 
+/* Time without a heartbeat from the hub after which FSM_SIGNAL_OFFLINE is sent */
+#define HUB_HEARTBEAT_TIMEOUT_MS 20000
+
 static const char* hub_app_state_parser(unsigned int state){
 
     switch(state){
@@ -59,6 +62,9 @@ fsm_error_t HubApp::init(){
     fsm_error_t err = FStateMachine::init();
 
     _device_uid = cc_get_device_uid();
+
+    /* Counts from start-up, so that OFFLINE is also sent if no heartbeat ever arrives */
+    _last_heartbeat_ms = k_uptime_get();
 
     _safitalk = SafiTalkInterface::get_instance();
 
@@ -105,7 +111,6 @@ STATE_DEFINE(HubApp, Run, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
-
             break;
         
         case FSM_EXIT_SIGNAL:
@@ -137,8 +142,17 @@ STATE_DEFINE(HubApp, Run, FSMEvent){
             break;
 
         case FSM_RUN_SIGNAL:
+            /* Report the hub link lost once, after HUB_HEARTBEAT_TIMEOUT_MS without a heartbeat */
+            if(!_offline_reported && (k_uptime_get() - _last_heartbeat_ms) >= HUB_HEARTBEAT_TIMEOUT_MS){
+                LOG_WRN("No heartbeat from hub for %d ms, offline", HUB_HEARTBEAT_TIMEOUT_MS);
+                FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(FSM_SIGNAL_OFFLINE));
+                _offline_reported = true;
+            }
+
             /* Check if there are available frames from the hub */
             if(_safitalk->frame_available()){
+
+                LOG_WRN("packet on safitalk interface");
 
                 ret = _safitalk->receive_frame(receive_ctx);
                 if(ret != SAFITALK_OK){
@@ -147,7 +161,7 @@ STATE_DEFINE(HubApp, Run, FSMEvent){
                     return;
                 }
 
-                LOG_DBG("[RX], op: %d, device_uid: 0x%016" PRIX64 ", session_uid: 0x%016" PRIX64 ", data_len: %d\t", receive_ctx.op, receive_ctx.device_uid, receive_ctx.session_uid, receive_ctx.data_len);
+                printf("[RX], op: %d, device_uid: 0x%016" PRIX64 ", session_uid: 0x%016" PRIX64 ", data_len: %d\t", receive_ctx.op, receive_ctx.device_uid, receive_ctx.session_uid, receive_ctx.data_len);
                 /* Validate the serial of the received message */
                 if(receive_ctx.device_uid != _device_uid){
                     return;
@@ -155,6 +169,10 @@ STATE_DEFINE(HubApp, Run, FSMEvent){
 
                 switch(receive_ctx.op){
                     case safitalk_commands::SAFITALK_CMD_HEARTBEAT:
+                        _last_heartbeat_ms = k_uptime_get();
+                        _offline_reported = false;
+                        FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(FSM_SIGNAL_ONLINE));
+
                         _handle_heartbeat_comand(receive_ctx);
                         break;
                     case safitalk_commands::SAFITALK_CMD_CHARGE_STATUS:
@@ -205,35 +223,33 @@ unsigned int HubApp::_handle_heartbeat_comand(safitalk_rx_ctx_t ctx){
         .firmware_version_major = FW_VERSION_MAJOR,
         .firmware_version_minor = FW_VERSION_MINOR,
         .firmware_version_patch = FW_VERSION_PATCH,
-        .is_charging = (uint8_t) true,
-        .battery_voltage_mv =  (uint32_t) _hub_data._battery_telemetry.telemetry.voltage *1000,
-        .battery_current_ma = (uint32_t) _hub_data._battery_telemetry.telemetry.current *1000,
+        .is_charging = (uint8_t) (ChargeManager::get_instance()->GetCurrentState() == charge_manager_states::CHARGE_MANAGER_CHARGING || ChargeManager::get_instance()->GetCurrentState() == charge_manager_states::CHARGE_MANAGER_PRE_CHARGING),
+        .battery_voltage_mv =  (uint32_t) (_hub_data._battery_telemetry.telemetry.voltage *1000),
+        .battery_current_ma = (uint32_t) (_hub_data._battery_telemetry.telemetry.current *1000),
         .battery_soc = (uint32_t) _hub_data._battery_telemetry.telemetry.soc,
         .battery_soh = (uint32_t) _hub_data._battery_telemetry.telemetry.soh,
         .battery_cell_temp_c =(uint32_t) _hub_data._battery_telemetry.telemetry.cell_temp,
         .battery_env_temp_c = (uint32_t) _hub_data._battery_telemetry.telemetry.environment_temp,
-        .meter_voltage_mv = (uint32_t) _hub_data._meter_telemetry.telemetry.voltage *1000,
-        .meter_current_ma = (uint32_t) _hub_data._meter_telemetry.telemetry.current *1000,
-        .meter_kwh = (uint32_t) _hub_data._meter_telemetry.telemetry.kwh,
-        .meter_power_factor = (uint32_t) _hub_data._meter_telemetry.telemetry.power_factor,
+        .meter_voltage_mv = (uint32_t) (_hub_data._meter_telemetry.telemetry.voltage *1000),
+        .meter_current_ma = (uint32_t) (_hub_data._meter_telemetry.telemetry.current *1000),
+        .meter_kwh = (uint32_t)( _hub_data._meter_telemetry.telemetry.kwh * 100),
+        .meter_power_factor = (uint32_t) (_hub_data._meter_telemetry.telemetry.power_factor * 100),
 
     };
 
+    if(DataInterface::get_instance()->create_heartbeat_packet(telemetry, heartbeat_tx_pckt) != SAFITALK_DATA_OK){
+        FSM_TRANS(hub_app_states::HUB_APP_ERROR);
+    }
 
-        if(DataInterface::get_instance()->create_heartbeat_packet(telemetry, heartbeat_tx_pckt) != SAFITALK_DATA_OK){
-            FSM_TRANS(hub_app_states::HUB_APP_ERROR);
-        }
+    safitalk_tx_callback cb = [](uint8_t* data, uint8_t &len)->unsigned int {
 
-        safitalk_tx_callback cb = [](uint8_t* data, uint8_t &len)->unsigned int {
-
-           
-            memcpy(data, heartbeat_tx_pckt.data, heartbeat_tx_pckt.len);
-            len = heartbeat_tx_pckt.len;
+        
+        memcpy(data, heartbeat_tx_pckt.data, heartbeat_tx_pckt.len);
+        len = heartbeat_tx_pckt.len;
 
 
-            return SAFITALK_OK;
-        };
-
+        return SAFITALK_OK;
+    };
 
 
     /* Send response to command */
