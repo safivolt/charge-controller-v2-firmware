@@ -49,6 +49,25 @@ class CanBus : public PhyInterface {
         struct can_frame *frame;
 
         /**
+         * @brief Frames queued for transmission that have not finished yet
+         *
+         */
+        atomic_t tx_pending = ATOMIC_INIT(0);
+
+        /**
+         * @brief Last transmit error since the latest write(), 0 if none
+         *
+         */
+        atomic_t tx_error = ATOMIC_INIT(0);
+
+        /**
+         * @brief Called by the CAN driver when a frame is acknowledged, fails or is aborted
+         *
+         * @param user_data CanBus that sent the frame
+         */
+        static void tx_callback(const struct device *dev, int error, void *user_data);
+
+        /**
          * @brief Add a filter for the CAN Interface
          * 
          * @param filter can_filter details
@@ -88,6 +107,21 @@ class CanBus : public PhyInterface {
          * @return unsigned int Number of bytes written
          */
         unsigned int write(uint8_t *data_buffer, uint16_t data_length) override;
+
+        /**
+         * @brief Wait until every queued frame has been acknowledged by a node on the bus
+         *
+         * @param timeout_ms maximum time to wait in milliseconds
+         * @return unsigned int PHY_OK once sent, PHY_ERROR_WRITE on timeout or failure
+         */
+        unsigned int wait_tx_complete(uint32_t timeout_ms) override;
+
+        /**
+         * @brief Discard every queued frame by restarting the CAN controller
+         *
+         * @return unsigned int can_error_code
+         */
+        unsigned int flush_tx();
 
         /**
          * @brief Read data from CANBUS
