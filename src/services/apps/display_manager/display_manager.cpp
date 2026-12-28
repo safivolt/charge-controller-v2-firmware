@@ -201,6 +201,7 @@ bool DisplayManager::_store_session_data(const FSMEvent* ev){
     /* A meter that steps back must not show negative energy */
     _session_energy_kwh = (session_event->energy_kwh > 0.0) ? session_event->energy_kwh : 0.0;
     _session_duration_ms = session_event->duration;
+    _session_max_amount_ksh = session_event->amount;
 
     return true;
 }
@@ -217,6 +218,7 @@ bool DisplayManager::_store_charging_state(const FSMEvent* ev){
             _charging = true;
             _session_energy_kwh = 0.0;
             _session_duration_ms = 0;
+            _session_max_amount_ksh = 0.0;
             return true;
 
         case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED:
@@ -270,7 +272,14 @@ display_ui_home_info_t DisplayManager::_page_info() const {
 double DisplayManager::_session_amount_ksh() const {
 
     /* NaN price (unknown tariff) gives a NaN amount, shown as "--" */
-    return _session_energy_kwh * _price_kwh;
+    const double amount_ksh = _session_energy_kwh * _price_kwh;
+
+    /* Never show more than the session was started for */
+    if(_session_max_amount_ksh > 0.0 && amount_ksh > _session_max_amount_ksh){
+        return _session_max_amount_ksh;
+    }
+
+    return amount_ksh;
 }
 
 void DisplayManager::_refresh_home(){
