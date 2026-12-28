@@ -139,6 +139,8 @@ STATE_DEFINE(ChargeManager, Idle, FSMEvent){
                 LOG_ERR("Invalid charge type"); 
             }
 
+            LOG_DBG("Session amount: %f", session_ctx._start_charge_data.amount);
+
             FSM_TRANS(charge_manager_states::CHARGE_MANAGER_PRE_CHARGING);
             break;
 
@@ -259,7 +261,8 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
         case FSM_RUN_SIGNAL:
             session_ctx.session_duration = (k_uptime_get() - state_timer);
 
-            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<ChargeSessionDataEvent>(session_ctx.energy_delivered, session_ctx.session_duration));
+            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<ChargeSessionDataEvent>(session_ctx.energy_delivered, session_ctx.session_duration,
+                                                                                             session_ctx._start_charge_data.amount));
             
             if(session_ctx._start_charge_data.type == charge_type::CHARGE_TYPE_TIME){
                 if(session_ctx.session_duration >= (int64_t) session_ctx._start_charge_data.charge_time_ms){

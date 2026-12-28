@@ -68,6 +68,9 @@ class DisplayManager : public FStateMachine {
         double _session_energy_kwh = 0.0;
         int64_t _session_duration_ms = 0;
 
+        /* Amount in KSh the session was started for, the most the pages show; 0 = no maximum */
+        double _session_max_amount_ksh = 0.0;
+
         /* Price in KSh per kWh; NaN until a tariff is received (no source yet) */
         double _price_kwh = __builtin_nan("");
 
@@ -147,7 +150,8 @@ class DisplayManager : public FStateMachine {
         bool _take_firmware_update_request();
 
         /**
-         * @brief Session amount in KSh: energy x price; NaN while the price is unknown
+         * @brief Session amount in KSh: energy x price, up to the amount the session was
+         *        started for (if any); NaN while the price is unknown
          */
         double _session_amount_ksh() const;
 

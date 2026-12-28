@@ -293,6 +293,7 @@ unsigned int HubApp::_handle_start_charging_command(safitalk_rx_ctx_t ctx){
         .type =  (charge_type_t)_safitalk_to_charge_manager_charge_type(cmd.type),
         .charge_time_ms = cmd.duration_ms,
         .charge_kwh = (double) cmd.kwh / 100.0,
+        .amount = (double) cmd.amount / 100.0,
     };
 
     /* Dispatch a start charging event */

@@ -46,6 +46,7 @@ typedef struct start_charge_data{
     charge_type_t type;
     uint64_t charge_time_ms;
     double charge_kwh;
+    double amount; /* Money the session was started for. 0 if not known */
 }start_charge_data_t;
 
 /**
@@ -65,21 +66,24 @@ class ChargeStartEvent : public FSMEvent {
 };
 
 /**
- * @brief Event to handle charging session data, including energy delivered and duration
+ * @brief Event to handle charging session data, including energy delivered, duration and
+ *        the amount the session was started for (0 if not known)
  * 
  */
 class ChargeSessionDataEvent : public FSMEvent {
 
     public:
-        ChargeSessionDataEvent(double energy_kwh, int64_t duration) : FSMEvent(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA),
+        ChargeSessionDataEvent(double energy_kwh, int64_t duration, double amount) : FSMEvent(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA),
                                                                         energy_kwh(energy_kwh),
-                                                                        duration(duration)
+                                                                        duration(duration),
+                                                                        amount(amount)
         {
 
         }
 
         double energy_kwh;
         int64_t duration;
+        double amount;
 };
 
 /**
