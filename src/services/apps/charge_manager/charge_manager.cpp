@@ -14,6 +14,9 @@ LOG_MODULE_REGISTER(cc_charge_manager, LOG_LEVEL_DBG);
 #define CHARGE_CONTROLLER_POSTCHARGING_WAIT_TIME 20000
 #define CHARGE_CONTROLLER_MOCK_CHARGING_DURATION 30000
 
+/* Time without a good meter reading that ends a session. One reading takes about 2 s */
+#define CHARGE_CONTROLLER_METER_TIMEOUT_MS 10000
+
 /* Time for the RS485 power control pin to reach its level before it is read back */
 #define RS485_POWER_PIN_SETTLE_US 10
 
@@ -174,6 +177,22 @@ STATE_DEFINE(ChargeManager, PreCharging, FSMEvent){
            k_event_post(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_CHARGER_CONTROLLER_STARTED));
             break;
 
+        case FSM_SIGNAL_BATTERY_CONTROLLER_ERROR:
+            LOG_ERR("Battery controller error %u, charging not started", static_cast<const BatteryControllerErrorEvent*>(ev)->error);
+
+            /* The run signal follows in this same pass: it must not see the battery as started */
+            k_event_clear(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_BATTERY_CONTROLLER_STARTED));
+            FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
+            return;
+
+        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
+            LOG_ERR("Charger error, charging not started");
+
+            /* As above: the run signal must not see the charger as started */
+            k_event_clear(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_CHARGER_CONTROLLER_STARTED));
+            FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
+            return;
+
         case FSM_RUN_SIGNAL:
 
             if((k_uptime_get() - state_timer) >= CHARGE_CONTROLLER_PRECHARGING_WAIT_TIME){
@@ -204,6 +223,7 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
 
             FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED));
             state_timer = k_uptime_get();
+            last_meter_reading_ms = state_timer;
             session_ctx.start_kwh = _meter_telemetry.kwh;
 
             LOG_DBG("Starting charging session at %f kWh", session_ctx.start_kwh);
@@ -225,6 +245,11 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
         case FSM_SIGNAL_CHARGER_CONTROLLER_GET_TELEMETRY:
             break;
 
+        case FSM_SIGNAL_BATTERY_CONTROLLER_ERROR:
+            LOG_ERR("Battery controller error %u, ending the charging session", static_cast<const BatteryControllerErrorEvent*>(ev)->error);
+            FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
+            return;
+
         case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
             LOG_ERR("Charger fault, ending the charging session");
             FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
@@ -244,6 +269,7 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
             }
 
             _meter_telemetry = _meter_telemetry_event->telemetry;
+            last_meter_reading_ms = k_uptime_get();
 
             session_ctx.energy_delivered = _meter_telemetry.kwh - session_ctx.start_kwh;
 
@@ -263,7 +289,14 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
 
             FSMEventDispatcher::get_instance()->dispatch(std::make_shared<ChargeSessionDataEvent>(session_ctx.energy_delivered, session_ctx.session_duration,
                                                                                              session_ctx._start_charge_data.amount));
-            
+
+            /* Without the meter the energy is unknown, and a kWh limit would never be reached */
+            if((k_uptime_get() - last_meter_reading_ms) >= CHARGE_CONTROLLER_METER_TIMEOUT_MS){
+                LOG_ERR("No meter reading for %d ms, ending the charging session", CHARGE_CONTROLLER_METER_TIMEOUT_MS);
+                FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
+                return;
+            }
+
             if(session_ctx._start_charge_data.type == charge_type::CHARGE_TYPE_TIME){
                 if(session_ctx.session_duration >= (int64_t) session_ctx._start_charge_data.charge_time_ms){
                     FSM_TRANS(charge_manager_states::CHARGE_MANAGER_POST_CHARGING);

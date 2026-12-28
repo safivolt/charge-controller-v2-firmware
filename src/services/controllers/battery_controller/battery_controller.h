@@ -78,6 +78,15 @@ class BatteryController : public FStateMachine {
         /* State duration tracker */
         int64_t state_timer = 0;
 
+        /* Battery reads that failed in a row */
+        unsigned int read_failures = 0;
+
+        /* Uptime of the last battery read */
+        int64_t last_read_ms = 0;
+
+        /* STOP received while still connecting to the battery */
+        bool stop_requested = false;
+
         /* Maximum number of states of the state machine*/
         unsigned int ST_MAX_STATES = BATTERY_CONTROLLER_MAX_STATES;
 

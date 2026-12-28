@@ -79,8 +79,9 @@ unsigned int CanBus::open(){
 
     can_set_state_change_callback(this->can_device, state_change_callback, NULL);
 
+    /* Already started is fine: the charger's CAN stays on between sessions */
     int ret = can_start(this->can_device);
-	if (ret) {
+	if (ret && ret != -EALREADY) {
 		LOG_ERR("CAN start failed on %s: %d", this->can_device->name, ret);
 		return PHY_ERROR_OPEN;
 	}

@@ -110,5 +110,5 @@ target_sources(app PRIVATE
 )
 
 # If you need mcuboot utilities
-zephyr_library_link_libraries(MCUBOOT_BOOTUTIL)
+#zephyr_library_link_libraries(MCUBOOT_BOOTUTIL)
 

@@ -115,6 +115,7 @@ STATE_DEFINE(MeterController, Error, FSMEvent){
 
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
+            FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(cc_fsm_signals::FSM_SIGNAL_METER_CONTROLLER_ERROR));
             break;
         
         case FSM_EXIT_SIGNAL:

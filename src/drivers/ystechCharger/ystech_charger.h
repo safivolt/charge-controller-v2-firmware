@@ -17,6 +17,9 @@ class YstechCharger : public ChargerInterface {
          */
         CanBus can_interface;
 
+        /* RX filter and poll work are set up by the first open() and kept */
+        bool initialized = false;
+
         /**
          * @brief Get the telemetry from the charger
          * 

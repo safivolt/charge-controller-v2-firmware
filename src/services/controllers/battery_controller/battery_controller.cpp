@@ -9,6 +9,12 @@
 
 #define BATTERY_CONTROLLER_STATE_WAIT_DURATION 5000
 
+/* Time between battery reads */
+#define BATTERY_CONTROLLER_READ_INTERVAL_MS 1000
+
+/* Failed reads in a row that are reported as an error */
+#define BATTERY_CONTROLLER_MAX_READ_FAILURES 3
+
 
 LOG_MODULE_REGISTER(cc_bat_controller, LOG_LEVEL_DBG);
 
@@ -84,12 +90,22 @@ STATE_DEFINE(BatteryController, Config, FSMEvent){
         case FSM_ENTRY_SIGNAL:
             ctx.status = battery_controller_status::BATTERY_CONTROLLER_OK;
             state_timer = k_uptime_get();
+            stop_requested = false;
             break;
         
         case FSM_EXIT_SIGNAL:
             break;
 
+        case FSM_SIGNAL_BATTERY_CONTROLLER_STOP:
+            stop_requested = true;
+            break;
+
         case FSM_RUN_SIGNAL:
+
+            if(stop_requested){
+                FSM_TRANS(battery_controller_states::BATTERY_CONTROLLER_DONE);
+                return;
+            }
 
             if((k_uptime_get() - state_timer) >= BATTERY_CONTROLLER_STATE_WAIT_DURATION){
                 ctx.status = battery_controller_status::BATTERY_CONTROLLER_ERROR_INIT;
@@ -112,6 +128,8 @@ STATE_DEFINE(BatteryController, Active, FSMEvent){
     switch(ev->sig){
         case FSM_ENTRY_SIGNAL:
             ctx.status = battery_controller_status::BATTERY_CONTROLLER_OK;
+            read_failures = 0;
+            last_read_ms = k_uptime_get() - BATTERY_CONTROLLER_READ_INTERVAL_MS; /* first read right away */
             FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_STARTED));
             break;
         
@@ -124,13 +142,21 @@ STATE_DEFINE(BatteryController, Active, FSMEvent){
 
         case FSM_RUN_SIGNAL:
 
+            if((k_uptime_get() - last_read_ms) < BATTERY_CONTROLLER_READ_INTERVAL_MS){
+                break;
+            }
+            last_read_ms = k_uptime_get();
+
             if(battery_interface->read(telemetry) == BATT_OK){
+
+                read_failures = 0;
 
                 //dump_battery_telemetry(&telemetry);                
                 FSMEventDispatcher::get_instance()->dispatch(std::make_shared<BatteryTelemetryEvent>(std::move(telemetry)));
 
 
-            }else{
+            }else if(++read_failures >= BATTERY_CONTROLLER_MAX_READ_FAILURES){
+                LOG_ERR("Battery read failed %u times in a row", read_failures);
                 ctx.status = battery_controller_status::BATTERY_CONTROLLER_ERROR_READ;
                 FSM_TRANS(battery_controller_states::BATTERY_CONTROLLER_ERROR);
                 return;

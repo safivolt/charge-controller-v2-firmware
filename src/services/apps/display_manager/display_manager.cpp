@@ -25,6 +25,11 @@ LOG_MODULE_REGISTER(cc_display_manager, LOG_LEVEL_DBG);
 static const cc_fsm_signals display_manager_signals[] = {
     cc_fsm_signals::FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY,
     cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY,
+    cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_STARTED,
+    cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_ERROR,
+    cc_fsm_signals::FSM_SIGNAL_CHARGER_CONTROLLER_STARTED,
+    cc_fsm_signals::FSM_SIGNAL_CHARGER_CONTROLLER_ERROR,
+    cc_fsm_signals::FSM_SIGNAL_METER_CONTROLLER_ERROR,
     cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED,
     cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED,
     cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR,
@@ -77,8 +82,8 @@ fsm_error_t DisplayManager::init(){
 
     set_support_phone(SUPPORT_PHONE_NUMBER);
 
-    /* Show only the 8 least significant hex digits (low 32 bits) of the UID */
-    snprintk(_serial, sizeof(_serial), "%08" PRIX32, (uint32_t) cc_get_device_uid());
+    /* Shown in decimal. Elsewhere the UID is logged in hex */
+    snprintk(_serial, sizeof(_serial), "%" PRIu32, (uint32_t) cc_get_device_uid());
     snprintk(_fw_version, sizeof(_fw_version), "v%d.%d.%d",
              FW_VERSION_MAJOR, FW_VERSION_MINOR, FW_VERSION_PATCH);
 
@@ -162,6 +167,7 @@ bool DisplayManager::_store_meter_reading(const FSMEvent* ev){
 
     _meter_kwh = meter_event->telemetry.kwh;
     _meter_kwh_valid = true;
+    _meter_ok = true;
 
     return true;
 }
@@ -187,6 +193,40 @@ bool DisplayManager::_store_battery_telemetry(const FSMEvent* ev){
     _fully_charged = soc >= 100.0;
 
     return true;
+}
+
+bool DisplayManager::_store_device_state(const FSMEvent* ev){
+
+    if(ev == nullptr){
+        return false;
+    }
+
+    switch(ev->sig){
+        case FSM_SIGNAL_BATTERY_CONTROLLER_STARTED:
+            _bms_ok = true;
+            return true;
+
+        case FSM_SIGNAL_BATTERY_CONTROLLER_ERROR:
+            _bms_ok = false;
+            return true;
+
+        /* The page has no charger card: its faults are shown on the controller's */
+        case FSM_SIGNAL_CHARGER_CONTROLLER_STARTED:
+            _controller_ok = true;
+            return true;
+
+        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
+            _controller_ok = false;
+            return true;
+
+        /* Set back to OK by the next reading, in _store_meter_reading() */
+        case FSM_SIGNAL_METER_CONTROLLER_ERROR:
+            _meter_ok = false;
+            return true;
+
+        default:
+            return false;
+    }
 }
 
 bool DisplayManager::_store_session_data(const FSMEvent* ev){
@@ -323,6 +363,14 @@ STATE_DEFINE(DisplayManager, Welcome, FSMEvent){
             _store_meter_reading(ev);
             break;
 
+        case FSM_SIGNAL_BATTERY_CONTROLLER_STARTED:
+        case FSM_SIGNAL_BATTERY_CONTROLLER_ERROR:
+        case FSM_SIGNAL_CHARGER_CONTROLLER_STARTED:
+        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
+        case FSM_SIGNAL_METER_CONTROLLER_ERROR:
+            _store_device_state(ev);
+            break;
+
         case FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY:
             _store_battery_telemetry(ev);
             break;
@@ -377,6 +425,14 @@ STATE_DEFINE(DisplayManager, HomePage, FSMEvent){
                 _refresh_home();
                 display_ui_meter_received();
             }
+            break;
+
+        case FSM_SIGNAL_BATTERY_CONTROLLER_STARTED:
+        case FSM_SIGNAL_BATTERY_CONTROLLER_ERROR:
+        case FSM_SIGNAL_CHARGER_CONTROLLER_STARTED:
+        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
+        case FSM_SIGNAL_METER_CONTROLLER_ERROR:
+            _store_device_state(ev);
             break;
 
         case FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY:
@@ -434,6 +490,14 @@ STATE_DEFINE(DisplayManager, ChargingPage, FSMEvent){
             if(_store_meter_reading(ev)){
                 display_ui_meter_received();
             }
+            break;
+
+        case FSM_SIGNAL_BATTERY_CONTROLLER_STARTED:
+        case FSM_SIGNAL_BATTERY_CONTROLLER_ERROR:
+        case FSM_SIGNAL_CHARGER_CONTROLLER_STARTED:
+        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
+        case FSM_SIGNAL_METER_CONTROLLER_ERROR:
+            _store_device_state(ev);
             break;
 
         case FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY:
@@ -501,6 +565,14 @@ STATE_DEFINE(DisplayManager, ChargeCompletePage, FSMEvent){
             _store_meter_reading(ev);
             break;
 
+        case FSM_SIGNAL_BATTERY_CONTROLLER_STARTED:
+        case FSM_SIGNAL_BATTERY_CONTROLLER_ERROR:
+        case FSM_SIGNAL_CHARGER_CONTROLLER_STARTED:
+        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
+        case FSM_SIGNAL_METER_CONTROLLER_ERROR:
+            _store_device_state(ev);
+            break;
+
         case FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY:
             _store_battery_telemetry(ev);
             break;
@@ -548,9 +620,25 @@ STATE_DEFINE(DisplayManager, ErrorPage, FSMEvent){
         case FSM_EXIT_SIGNAL:
             break;
 
-        /* Nothing live on this page; only keep data for the next one */
-        case FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY:
+        /* Only the device states are live on this page; keep the rest for the next one */
+        case FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY: {
+            /* Keep showing a meter fault until the page closes, even if the meter recovers:
+             * it may be what ended the session */
+            const bool meter_ok = _meter_ok;
+
             _store_meter_reading(ev);
+            _meter_ok = meter_ok;
+            break;
+        }
+
+        case FSM_SIGNAL_BATTERY_CONTROLLER_STARTED:
+        case FSM_SIGNAL_BATTERY_CONTROLLER_ERROR:
+        case FSM_SIGNAL_CHARGER_CONTROLLER_STARTED:
+        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
+        case FSM_SIGNAL_METER_CONTROLLER_ERROR:
+            if(_store_device_state(ev)){
+                _refresh_error();
+            }
             break;
 
         case FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY:
@@ -602,6 +690,14 @@ STATE_DEFINE(DisplayManager, FirmwareUpdatePage, FSMEvent){
         /* The charger is about to restart; only keep data in case it does not */
         case FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY:
             _store_meter_reading(ev);
+            break;
+
+        case FSM_SIGNAL_BATTERY_CONTROLLER_STARTED:
+        case FSM_SIGNAL_BATTERY_CONTROLLER_ERROR:
+        case FSM_SIGNAL_CHARGER_CONTROLLER_STARTED:
+        case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
+        case FSM_SIGNAL_METER_CONTROLLER_ERROR:
+            _store_device_state(ev);
             break;
 
         case FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY:

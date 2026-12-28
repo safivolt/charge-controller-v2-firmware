@@ -90,11 +90,17 @@ class DisplayManager : public FStateMachine {
         bool _fully_charged = false;
 
         /* Device health shown on the error page: true = OK, false = fault
-         * (no source yet; the BMS fault matches the reference design)
+         * Set only from the signals of the charger, meter and battery controllers
          */
+
+        /* False from a charger controller error until the charger starts in a later session */
         bool _controller_ok = true;
+
+        /* False from a failed meter reading until the next good one after the error page closes */
         bool _meter_ok = true;
-        bool _bms_ok = false;
+
+        /* False from a battery controller error until the battery starts in a later session */
+        bool _bms_ok = true;
 
         /* Support phone number on the error page */
         std::string _support_phone = DISPLAY_MANAGER_SUPPORT_PHONE;
@@ -178,6 +184,15 @@ class DisplayManager : public FStateMachine {
          * @return true if the event carried a reading
          */
         bool _store_battery_telemetry(const FSMEvent* ev);
+
+        /**
+         * @brief Track the device states of the error page, from the STARTED / ERROR signals
+         *        of the battery, charger and meter controllers
+         *
+         * @param ev received event
+         * @return true if the event was a device state signal
+         */
+        bool _store_device_state(const FSMEvent* ev);
 
         /**
          * @brief Cache a charge session data event's energy and duration

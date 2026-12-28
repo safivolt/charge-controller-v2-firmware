@@ -50,6 +50,11 @@ unsigned int YstechCharger::open(){
         return CHARGER_ERROR_OPEN;
     }
 
+    /* Filters stay installed in the CAN driver, which has room for only a few */
+    if(initialized){
+        return CHARGER_OK;
+    }
+
     const struct can_filter device_filter = {
         .id = CAN_ID_RX_MSG2,
         .mask = CAN_EXT_ID_MASK,
@@ -67,6 +72,7 @@ unsigned int YstechCharger::open(){
     }
 
     k_work_init_delayable(&charger_poll, poll_charger);
+    initialized = true;
 
     return CHARGER_OK;
 }
@@ -153,6 +159,7 @@ unsigned int YstechCharger::stop(){
 
 unsigned int YstechCharger::close(){
 
+    /* CAN stays on: stopping it would discard a stop command that is still queued */
     return CHARGER_OK;
 }
 

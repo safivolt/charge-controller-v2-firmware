@@ -109,6 +109,9 @@ class ChargeManager : public FStateMachine {
         /* State duration tracker */
         int64_t state_timer = 0;
 
+        /* Uptime of the last good meter reading in the session, or of its start */
+        int64_t last_meter_reading_ms = 0;
+
         PowerControl RS485_power_ctrl;
 
         /* SIM CAN transceiver power (PG3) */

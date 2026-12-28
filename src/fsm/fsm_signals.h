@@ -30,6 +30,7 @@ enum cc_fsm_signals : unsigned int {
 
         /* METER CONTROLLER SIGNALS */
         FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY,
+        FSM_SIGNAL_METER_CONTROLLER_ERROR, /* sent on every failed read, until GET_TELEMETRY is sent again */
 
         /* CHARGE MANAGER SIGNALS */
         FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED,
