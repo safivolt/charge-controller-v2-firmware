@@ -11,6 +11,7 @@
 #include <meter_controller.h>
 #include <battery_controller.h>
 #include <charge_manager.h>
+#include <hub_app.h>
 
 LOG_MODULE_REGISTER(cc_display_manager, LOG_LEVEL_DBG);
 
@@ -18,7 +19,9 @@ LOG_MODULE_REGISTER(cc_display_manager, LOG_LEVEL_DBG);
 
 /* Battery bars on the charging pages */
 #define DISPLAY_MANAGER_BATTERY_BARS 5
-#define CHARGING_PRICE_PER_KWH 50.00
+
+/* Price in KSh per kWh used from start-up until the hub sends one in a heartbeat */
+#define DEFAULT_PRICE_PER_KWH 50.00
 
 
 /* Signals the display manager listens to */
@@ -36,6 +39,7 @@ static const cc_fsm_signals display_manager_signals[] = {
     cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA,
     cc_fsm_signals::FSM_SIGNAL_ONLINE,
     cc_fsm_signals::FSM_SIGNAL_OFFLINE,
+    cc_fsm_signals::FSM_SIGNAL_HUB_PRICE,
 };
 
 static const char* display_manager_state_parser(unsigned int state){
@@ -45,6 +49,8 @@ static const char* display_manager_state_parser(unsigned int state){
             return "DISPLAY_MANAGER_WELCOME";
         case display_manager_states::DISPLAY_MANAGER_HOME_PAGE:
             return "DISPLAY_MANAGER_HOME_PAGE";
+        case display_manager_states::DISPLAY_MANAGER_HOME_ERROR_PAGE:
+            return "DISPLAY_MANAGER_HOME_ERROR_PAGE";
         case display_manager_states::DISPLAY_MANAGER_CHARGING_PAGE:
             return "DISPLAY_MANAGER_CHARGING_PAGE";
         case display_manager_states::DISPLAY_MANAGER_CHARGE_COMPLETE_PAGE:
@@ -78,7 +84,8 @@ fsm_error_t DisplayManager::init(){
     }
 
     _display_ready = true;
-    _price_kwh = CHARGING_PRICE_PER_KWH;
+    _price_kwh = DEFAULT_PRICE_PER_KWH;
+    _session_price_kwh = _price_kwh;
 
     set_support_phone(SUPPORT_PHONE_NUMBER);
 
@@ -168,6 +175,7 @@ bool DisplayManager::_store_meter_reading(const FSMEvent* ev){
     _meter_kwh = meter_event->telemetry.kwh;
     _meter_kwh_valid = true;
     _meter_ok = true;
+    _meter_failures = 0;
 
     return true;
 }
@@ -222,6 +230,7 @@ bool DisplayManager::_store_device_state(const FSMEvent* ev){
         /* Set back to OK by the next reading, in _store_meter_reading() */
         case FSM_SIGNAL_METER_CONTROLLER_ERROR:
             _meter_ok = false;
+            _meter_failures++;
             return true;
 
         default:
@@ -259,6 +268,7 @@ bool DisplayManager::_store_charging_state(const FSMEvent* ev){
             _session_energy_kwh = 0.0;
             _session_duration_ms = 0;
             _session_max_amount_ksh = 0.0;
+            _session_price_kwh = _price_kwh;
             return true;
 
         case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED:
@@ -290,12 +300,38 @@ bool DisplayManager::_store_link_state(const FSMEvent* ev){
             return false;
     }
 
+    _hub_lost = !online;
+
     /* ONLINE arrives with every heartbeat: only a change needs a redraw */
     if(online == _online){
         return false;
     }
 
     _online = online;
+    return true;
+}
+
+bool DisplayManager::_store_price(const FSMEvent* ev){
+
+    /* No RTTI: the signal identifies the event type */
+    if(ev == nullptr || ev->sig != FSM_SIGNAL_HUB_PRICE){
+        return false;
+    }
+
+    const double price_kwh = static_cast<const HubPriceEvent*>(ev)->price_kwh;
+
+    /* The price arrives with every heartbeat: only a change needs a redraw */
+    if(price_kwh == _price_kwh){
+        return false;
+    }
+
+    LOG_INF("Price per kWh %.2f -> %.2f", _price_kwh, price_kwh);
+    _price_kwh = price_kwh;
+
+    if(_charging){
+        _session_price_kwh = price_kwh;
+    }
+
     return true;
 }
 
@@ -312,7 +348,7 @@ display_ui_home_info_t DisplayManager::_page_info() const {
 double DisplayManager::_session_amount_ksh() const {
 
     /* NaN price (unknown tariff) gives a NaN amount, shown as "--" */
-    const double amount_ksh = _session_energy_kwh * _price_kwh;
+    const double amount_ksh = _session_energy_kwh * _session_price_kwh;
 
     /* Never show more than the session was started for */
     if(_session_max_amount_ksh > 0.0 && amount_ksh > _session_max_amount_ksh){
@@ -331,7 +367,7 @@ void DisplayManager::_refresh_home(){
 void DisplayManager::_refresh_charging(){
 
     display_ui_charging_update(_battery_level, _fully_charged, _session_energy_kwh,
-                               _session_amount_ksh(), _price_kwh, _online,
+                               _session_amount_ksh(), _session_price_kwh, _online,
                                _update_available, _update_percent);
 }
 
@@ -391,6 +427,10 @@ STATE_DEFINE(DisplayManager, Welcome, FSMEvent){
             _store_link_state(ev);
             break;
 
+        case FSM_SIGNAL_HUB_PRICE:
+            _store_price(ev);
+            break;
+
         case FSM_RUN_SIGNAL:
             if((k_uptime_get() - _state_entry_ms) >= DISPLAY_MANAGER_WELCOME_DURATION_MS){
                 // _fw_update_pending = true;
@@ -398,25 +438,24 @@ STATE_DEFINE(DisplayManager, Welcome, FSMEvent){
                 //     break;
                 // }
                 FSM_TRANS(_charging ? display_manager_states::DISPLAY_MANAGER_CHARGING_PAGE
-                                    : display_manager_states::DISPLAY_MANAGER_HOME_PAGE);
+                                    : _home_page_state());
             }
             break;
     };
 }
 
-STATE_DEFINE(DisplayManager, HomePage, FSMEvent){
+display_manager_states_t DisplayManager::_home_page_state() const {
+
+    if(_hub_lost || _meter_failures >= DISPLAY_MANAGER_METER_FAULT_READINGS){
+        return display_manager_states::DISPLAY_MANAGER_HOME_ERROR_PAGE;
+    }
+
+    return display_manager_states::DISPLAY_MANAGER_HOME_PAGE;
+}
+
+void DisplayManager::_handle_home_event(const FSMEvent* ev){
 
     switch(ev->sig){
-        case FSM_ENTRY_SIGNAL: {
-            const display_ui_home_info_t info = _page_info();
-
-            display_ui_show_home_page(&info);
-            _refresh_home();
-
-            _state_entry_ms = k_uptime_get();
-            break;
-        }
-
         case FSM_EXIT_SIGNAL:
             break;
 
@@ -445,12 +484,14 @@ STATE_DEFINE(DisplayManager, HomePage, FSMEvent){
 
         case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED:
             _store_charging_state(ev);
+            _leaving_home = true;
             FSM_TRANS(display_manager_states::DISPLAY_MANAGER_CHARGING_PAGE);
             break;
 
         case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED:
         case FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR:
             _store_charging_state(ev);
+            _leaving_home = true;
             FSM_TRANS(display_manager_states::DISPLAY_MANAGER_ERROR_PAGE);
             break;
 
@@ -461,8 +502,64 @@ STATE_DEFINE(DisplayManager, HomePage, FSMEvent){
             }
             break;
 
+        case FSM_SIGNAL_HUB_PRICE:
+            if(_store_price(ev)){
+                _refresh_home();
+            }
+            break;
+
         case FSM_RUN_SIGNAL:
-            _take_firmware_update_request();
+            if(_take_firmware_update_request()){
+                break;
+            }
+
+            /* The run signal follows the others in the same pass: do not undo their page change */
+            if(!_leaving_home && _home_page_state() != GetCurrentState()){
+                FSM_TRANS(_home_page_state());
+            }
+            break;
+    };
+}
+
+STATE_DEFINE(DisplayManager, HomePage, FSMEvent){
+
+    switch(ev->sig){
+        case FSM_ENTRY_SIGNAL: {
+            const display_ui_home_info_t info = _page_info();
+
+            display_ui_show_home_page(&info);
+            _refresh_home();
+            _leaving_home = false;
+
+            _state_entry_ms = k_uptime_get();
+            break;
+        }
+
+        default:
+            _handle_home_event(ev);
+            break;
+    };
+}
+
+STATE_DEFINE(DisplayManager, HomeErrorPage, FSMEvent){
+
+    switch(ev->sig){
+        case FSM_ENTRY_SIGNAL: {
+            const display_ui_home_info_t info = _page_info();
+
+            display_ui_show_home_error_page(&info);
+            _refresh_home();
+            _leaving_home = false;
+
+            LOG_WRN("Home error page: hub %s, meter %s", _hub_lost ? "offline" : "online",
+                    (_meter_failures >= DISPLAY_MANAGER_METER_FAULT_READINGS) ? "not read" : "OK");
+
+            _state_entry_ms = k_uptime_get();
+            break;
+        }
+
+        default:
+            _handle_home_event(ev);
             break;
     };
 }
@@ -535,6 +632,12 @@ STATE_DEFINE(DisplayManager, ChargingPage, FSMEvent){
             }
             break;
 
+        case FSM_SIGNAL_HUB_PRICE:
+            if(_store_price(ev)){
+                _refresh_charging();
+            }
+            break;
+
         case FSM_RUN_SIGNAL:
             _take_firmware_update_request();
             break;
@@ -589,12 +692,16 @@ STATE_DEFINE(DisplayManager, ChargeCompletePage, FSMEvent){
             }
             break;
 
+        case FSM_SIGNAL_HUB_PRICE:
+            _store_price(ev);
+            break;
+
         case FSM_RUN_SIGNAL:
             if(_take_firmware_update_request()){
                 break;
             }
             if((k_uptime_get() - _state_entry_ms) >= DISPLAY_MANAGER_CHARGE_COMPLETE_DURATION_MS){
-                FSM_TRANS(display_manager_states::DISPLAY_MANAGER_HOME_PAGE);
+                FSM_TRANS(_home_page_state());
             }
             break;
     };
@@ -666,12 +773,16 @@ STATE_DEFINE(DisplayManager, ErrorPage, FSMEvent){
             }
             break;
 
+        case FSM_SIGNAL_HUB_PRICE:
+            _store_price(ev);
+            break;
+
         case FSM_RUN_SIGNAL:
             if(_take_firmware_update_request()){
                 break;
             }
             if((k_uptime_get() - _state_entry_ms) >= DISPLAY_MANAGER_ERROR_DURATION_MS){
-                FSM_TRANS(display_manager_states::DISPLAY_MANAGER_HOME_PAGE);
+                FSM_TRANS(_home_page_state());
             }
             break;
     };
@@ -718,6 +829,10 @@ STATE_DEFINE(DisplayManager, FirmwareUpdatePage, FSMEvent){
         case FSM_SIGNAL_ONLINE:
         case FSM_SIGNAL_OFFLINE:
             _store_link_state(ev);
+            break;
+
+        case FSM_SIGNAL_HUB_PRICE:
+            _store_price(ev);
             break;
 
         case FSM_RUN_SIGNAL:

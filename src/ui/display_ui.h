@@ -60,7 +60,18 @@ typedef struct display_ui_home_info {
 void display_ui_show_home_page(const display_ui_home_info_t *info);
 
 /**
- * @brief Update the live values on the home page. No-op if it is not shown.
+ * @brief Load the home error page: the home page plus a blinking red warning icon and
+ * "Charger error" (steady). The previous page is deleted. Its values are updated with
+ * display_ui_home_update() and display_ui_meter_received(), as on the home page.
+ *
+ * Takes the LVGL lock internally.
+ *
+ * @param info static contents (serial, firmware version); strings are copied
+ */
+void display_ui_show_home_error_page(const display_ui_home_info_t *info);
+
+/**
+ * @brief Update the live values on the home or home error page. No-op if neither is shown.
  *
  * The status bar update indicator shows:
  *  - no update available: a faded chip with a tick (up to date)

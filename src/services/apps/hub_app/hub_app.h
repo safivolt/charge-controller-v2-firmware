@@ -49,7 +49,23 @@ typedef struct meter_telemetry_data {
 typedef struct hub_data{
     battery_telemetry_data_t _battery_telemetry;
     meter_telemetry_data_t _meter_telemetry;
+    safitalk_charge_state_t _charge_state; /* kept until the next session starts */
 }hub_data_t;
+
+/**
+ * @brief Event sent when a heartbeat from the hub has a price per kWh
+ */
+class HubPriceEvent : public FSMEvent {
+
+    public:
+        HubPriceEvent(double price_kwh) : FSMEvent(cc_fsm_signals::FSM_SIGNAL_HUB_PRICE),
+                                                                        price_kwh(price_kwh)
+        {
+
+        }
+
+        double price_kwh; /* KSh per kWh, always more than 0 */
+};
 
 /* Function callback to assist in getting frame data */
 typedef unsigned int (*packet_callback_t)(uint8_t* buffer, uint8_t &len);
@@ -67,7 +83,7 @@ class HubApp : public FStateMachine {
         uint64_t _device_uid;
 
         /* Data to be shared with the Hub */
-        hub_data_t _hub_data;
+        hub_data_t _hub_data = {};
 
         /* Uptime of the last heartbeat from the hub (or of start-up, before the first one) */
         int64_t _last_heartbeat_ms = 0;
@@ -101,6 +117,20 @@ class HubApp : public FStateMachine {
          * @return unsigned int 
          */
         unsigned int ack_frame(packet_callback_t cb);
+
+        /**
+         * @brief Store the charge state sent by the charge manager, for the heartbeat
+         * 
+         * @param ev received event
+         */
+        void _store_charge_state(const FSMEvent* ev);
+
+        /**
+         * @brief Send the price per kWh of a heartbeat command, if it has one, as a signal
+         * 
+         * @param ctx context of the received command
+         */
+        void _handle_heartbeat_data(const safitalk_rx_ctx_t &ctx);
 
         /**
          * @brief Handle the response of a heartbeat command;

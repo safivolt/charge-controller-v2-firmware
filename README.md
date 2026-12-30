@@ -180,7 +180,8 @@ The subscibed sigals include :
 
 - FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY - Contains telemetry data from the `Battery Controller.`
 - FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY - Contains telemetry from the `Meter Controller`.
-- 
+
+The heartbeat command from the `hub` can contain the price per kWh: a `uint64_t`, multiplied by 100 (KSh 72.50 is sent as 7250). It is passed on with FSM_SIGNAL_HUB_PRICE. Without data, or with a price of 0, the current price stays.
 
 #### Error State
 
@@ -414,6 +415,7 @@ Chooses the page shown on the screen and keeps its values up to date. The pages 
 typedef enum display_manager_states {
     DISPLAY_MANAGER_WELCOME,
     DISPLAY_MANAGER_HOME_PAGE,
+    DISPLAY_MANAGER_HOME_ERROR_PAGE,
     DISPLAY_MANAGER_CHARGING_PAGE,
     DISPLAY_MANAGER_CHARGE_COMPLETE_PAGE,
     DISPLAY_MANAGER_ERROR_PAGE,
@@ -427,8 +429,10 @@ The subscribed signals include :
 - FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY - Meter reading for the home page.
 - FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY - State of charge, shown as battery bars.
 - FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED, FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED and FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR - Change the page.
+- FSM_SIGNAL_METER_CONTROLLER_ERROR - A meter reading failed.
 - FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA - Energy and duration of the current session.
 - FSM_SIGNAL_ONLINE and FSM_SIGNAL_OFFLINE - Connection to the `hub`, shown in the status bar.
+- FSM_SIGNAL_HUB_PRICE - Price per kWh, shown on the home and charging pages and used for the session amount. `DEFAULT_PRICE_PER_KWH` is used from every start-up until the first one arrives.
 
 #### Welcome State
 
@@ -440,6 +444,11 @@ Shows the meter reading and the price per kWh.
 
 - FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STARTED - Moves to ChargingPage.
 - FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED or FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR - Moves to ErrorPage.
+- FSM_SIGNAL_OFFLINE, or 3 failed meter readings in a row - Moves to HomeErrorPage.
+
+#### HomeErrorPage State
+
+The home page with a blinking warning icon and "Charger error". Handles the same signals as HomePage, and moves back to it once the `hub` is online and the meter is read again. The other pages lead here instead of to HomePage while there is a fault.
 
 #### ChargingPage State
 

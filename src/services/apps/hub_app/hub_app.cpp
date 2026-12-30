@@ -13,6 +13,7 @@
 #include <data_interface.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 
 LOG_MODULE_REGISTER(cc_hub_app, LOG_LEVEL_DBG);
 
@@ -49,6 +50,31 @@ static unsigned int _safitalk_to_charge_manager_charge_type(safitalk_charge_type
     return 0XFF;
 }
 
+static safitalk_charge_state_t _charge_manager_to_safitalk_charge_state(charge_state_t state){
+
+    switch(state){
+        case charge_state_t::CHARGE_STATE_METER_ERROR:
+            return safitalk_charge_state_t::SAFITALK_CHARGE_STATE_METER_ERROR;
+        case charge_state_t::CHARGE_STATE_CHARGER_ERROR:
+            return safitalk_charge_state_t::SAFITALK_CHARGE_STATE_CHARGER_ERROR;
+        case charge_state_t::CHARGE_STATE_BATTERY_ERROR:
+            return safitalk_charge_state_t::SAFITALK_CHARGE_STATE_BATTERY_ERROR;
+        default:
+            break;
+    };
+
+    return safitalk_charge_state_t::SAFITALK_CHARGE_STATE_OK;
+}
+
+/* The battery interface stores the serial as text, 8 hex digits for the SIM. 0 if it is not a hex number */
+static uint32_t _battery_serial_to_number(const char* serial){
+
+    char* end = nullptr;
+    unsigned long number = strtoul(serial, &end, 16);
+
+    return (*end == '\0') ? (uint32_t) number : 0;
+}
+
 HubApp::HubApp() : FStateMachine(hub_app_states::HUB_APP_MAX_STATES,
                                     hub_app_states::HUB_APP_IDLE,
                                     "HUB_APP_FSM",
@@ -74,6 +100,7 @@ fsm_error_t HubApp::init(){
 
     subscribe_signal(cc_fsm_signals::FSM_SIGNAL_BATTERY_CONTROLLER_GET_TELEMETRY);
     subscribe_signal(cc_fsm_signals::FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY);
+    subscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_CHARGE_STATE);
 
     return err;
 }
@@ -84,6 +111,11 @@ fsm_error_t HubApp::run(){
     return FStateMachine::run();
 }
 
+void HubApp::_store_charge_state(const FSMEvent* ev){
+
+    _hub_data._charge_state = _charge_manager_to_safitalk_charge_state(static_cast<const ChargeStateEvent*>(ev)->state);
+}
+
 STATE_DEFINE(HubApp, Idle, FSMEvent){
 
     switch(ev->sig){
@@ -91,6 +123,11 @@ STATE_DEFINE(HubApp, Idle, FSMEvent){
             break;
         
         case FSM_EXIT_SIGNAL:
+            break;
+
+        /* Handled in every state: it is sent only once per change */
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGE_STATE:
+            _store_charge_state(ev);
             break;
 
         case FSM_RUN_SIGNAL:
@@ -141,6 +178,10 @@ STATE_DEFINE(HubApp, Run, FSMEvent){
 
             break;
 
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGE_STATE:
+            _store_charge_state(ev);
+            break;
+
         case FSM_RUN_SIGNAL:
             /* Report the hub link lost once, after HUB_HEARTBEAT_TIMEOUT_MS without a heartbeat */
             if(!_offline_reported && (k_uptime_get() - _last_heartbeat_ms) >= HUB_HEARTBEAT_TIMEOUT_MS){
@@ -173,6 +214,7 @@ STATE_DEFINE(HubApp, Run, FSMEvent){
                         _offline_reported = false;
                         FSMEventDispatcher::get_instance()->dispatch(std::make_shared<FSMEvent>(FSM_SIGNAL_ONLINE));
 
+                        _handle_heartbeat_data(receive_ctx);
                         _handle_heartbeat_comand(receive_ctx);
                         break;
                     case safitalk_commands::SAFITALK_CMD_CHARGE_STATUS:
@@ -203,6 +245,10 @@ STATE_DEFINE(HubApp, Error, FSMEvent){
         case FSM_EXIT_SIGNAL:
             break;
 
+        case FSM_SIGNAL_CHARGE_MANAGER_CHARGE_STATE:
+            _store_charge_state(ev);
+            break;
+
         case FSM_RUN_SIGNAL:
             FSM_TRANS(hub_app_states::HUB_APP_IDLE);
             break;
@@ -215,6 +261,32 @@ unsigned int HubApp::ack_frame(packet_callback_t cb){
     return HUB_APP_OK;
 }
 
+void HubApp::_handle_heartbeat_data(const safitalk_rx_ctx_t &ctx){
+
+    /* The data is optional: a heartbeat without it keeps the current price */
+    if(ctx.data_len == 0){
+        return;
+    }
+
+    safitalk_data_packet_t data_pckt = {};
+    heartbeat_data_t data;
+
+    memcpy(data_pckt.data, ctx.data, ctx.data_len);
+    data_pckt.len = ctx.data_len;
+
+    if(DataInterface::get_instance()->parse_heartbeat_data_packet(data_pckt, data) != SAFITALK_DATA_OK){
+        LOG_WRN("Heartbeat data too short: %d bytes, price not changed", ctx.data_len);
+        return;
+    }
+
+    /* No price from the hub: the current one stays */
+    if(data.price_per_kwh == 0){
+        return;
+    }
+
+    FSMEventDispatcher::get_instance()->dispatch(std::make_shared<HubPriceEvent>((double) data.price_per_kwh / 100.0));
+}
+
 static safitalk_data_packet_t heartbeat_tx_pckt;
 
 unsigned int HubApp::_handle_heartbeat_comand(safitalk_rx_ctx_t ctx){
@@ -224,12 +296,14 @@ unsigned int HubApp::_handle_heartbeat_comand(safitalk_rx_ctx_t ctx){
         .firmware_version_minor = FW_VERSION_MINOR,
         .firmware_version_patch = FW_VERSION_PATCH,
         .is_charging = (uint8_t) (ChargeManager::get_instance()->GetCurrentState() == charge_manager_states::CHARGE_MANAGER_CHARGING || ChargeManager::get_instance()->GetCurrentState() == charge_manager_states::CHARGE_MANAGER_PRE_CHARGING),
+        .charging_state = (uint8_t) _hub_data._charge_state,
         .battery_voltage_mv =  (uint32_t) (_hub_data._battery_telemetry.telemetry.voltage *1000),
         .battery_current_ma = (uint32_t) (_hub_data._battery_telemetry.telemetry.current *1000),
         .battery_soc = (uint32_t) _hub_data._battery_telemetry.telemetry.soc,
         .battery_soh = (uint32_t) _hub_data._battery_telemetry.telemetry.soh,
         .battery_cell_temp_c =(uint32_t) _hub_data._battery_telemetry.telemetry.cell_temp,
         .battery_env_temp_c = (uint32_t) _hub_data._battery_telemetry.telemetry.environment_temp,
+        .battery_serial = _battery_serial_to_number(_hub_data._battery_telemetry.telemetry.info.serial),
         .meter_voltage_mv = (uint32_t) (_hub_data._meter_telemetry.telemetry.voltage *1000),
         .meter_current_ma = (uint32_t) (_hub_data._meter_telemetry.telemetry.current *1000),
         .meter_kwh = (uint32_t)( _hub_data._meter_telemetry.telemetry.kwh * 100),
@@ -344,5 +418,6 @@ HubApp* HubApp::get_instance(){
 HubApp::~HubApp(){
     unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGER_CONTROLLER_GET_TELEMETRY);
     unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_METER_CONTROLLER_GET_TELEMETRY);
+    unsubscribe_signal(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_CHARGE_STATE);
 
 }

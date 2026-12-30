@@ -26,6 +26,7 @@ enum cc_fsm_signals : unsigned int {
         FSM_SIGNAL_CHARGE_MANAGER_START_CHARGING,
         FSM_SIGNAL_CHARGE_MANAGER_STOP_CHARGING,
         FSM_SIGNAL_ONLINE,  /* sent on every heartbeat received from the hub */
+        FSM_SIGNAL_HUB_PRICE, /* price per kWh, sent on every heartbeat that has one */
         FSM_SIGNAL_OFFLINE, /* sent once when heartbeats stop for HUB_HEARTBEAT_TIMEOUT_MS */
 
         /* METER CONTROLLER SIGNALS */
@@ -37,6 +38,7 @@ enum cc_fsm_signals : unsigned int {
         FSM_SIGNAL_CHARGE_MANAGER_CHARGING_STOPPED,
         FSM_SIGNAL_CHARGE_MANAGER_CHARGING_ERROR,
         FSM_SIGNAL_CHARGE_MANAGER_SESSION_DATA,
+        FSM_SIGNAL_CHARGE_MANAGER_CHARGE_STATE, /* sent when a session starts (OK) and when it fails */
         
 
         FSM_SIGNAL_END

@@ -117,6 +117,17 @@ LOG_MODULE_REGISTER(display_ui, LOG_LEVEL_INF);
 #define HOME_CARD_Y             180
 #define HOME_PANEL_W            172
 
+/* Home error page: the home page plus a blinking warning icon and a caption, in the
+ * free space right of the meter card. The icon is saficharge_icon_warning */
+#define HOME_ERR_ICON_X         366
+#define HOME_ERR_ICON_Y         188
+#define HOME_ERR_MARK_W         10  /* "!": bar width and dot diameter */
+#define HOME_ERR_MARK_BAR_Y     24  /* inside the icon */
+#define HOME_ERR_MARK_BAR_H     32
+#define HOME_ERR_MARK_DOT_Y     60
+#define HOME_ERR_TEXT_Y         275
+#define HOME_ERR_BLINK_MS       600 /* icon fade, each way */
+
 /* Charging page layout (480x320): battery on the left, two cards on the right */
 #define CHG_BATT_X              30
 #define CHG_BATT_Y              64
@@ -249,7 +260,7 @@ static struct {
 	uint8_t update_percent;
 } status;
 
-/* Live widgets of the home page; NULL while another page is shown. */
+/* Live widgets of the home and home error pages; NULL while another page is shown. */
 static struct {
 	lv_obj_t *value;
 	lv_obj_t *unit;
@@ -938,10 +949,9 @@ static void home_create_price_pill(lv_obj_t *screen)
 	home_align_price_unit();
 }
 
-void display_ui_show_home_page(const display_ui_home_info_t *info)
+/* Everything the home and home error pages have in common. Call with the LVGL lock held. */
+static lv_obj_t *home_create(const display_ui_home_info_t *info)
 {
-	lvgl_lock();
-
 	lv_obj_t *screen = begin_page(SAFICHARGE_COLOR_SECONDARY);
 
 	status_create(screen, info);
@@ -954,7 +964,67 @@ void display_ui_show_home_page(const display_ui_home_info_t *info)
 	status_apply_online(false);
 	status_apply_update(false, 0);
 
+	return screen;
+}
+
+static void opa_anim_cb(void *var, int32_t value)
+{
+	lv_obj_set_style_opa(static_cast<lv_obj_t *>(var), (lv_opa_t)value, LV_PART_MAIN);
+}
+
+/* Red triangle with a white "!", fading out and in endlessly, and a steady caption. */
+static void home_create_error(lv_obj_t *screen)
+{
+	const int32_t icon_w = saficharge_icon_warning.header.w;
+
+	lv_obj_t *icon = lv_image_create(screen);
+	lv_image_set_src(icon, &saficharge_icon_warning);
+	lv_obj_set_style_image_recolor(icon, lv_color_hex(UI_COLOR_RED), LV_PART_MAIN);
+	lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, LV_PART_MAIN);
+	lv_obj_set_pos(icon, HOME_ERR_ICON_X, HOME_ERR_ICON_Y);
+
+	/* Children of the icon, so that they fade with it */
+	lv_obj_t *bar = create_box(icon, UI_COLOR_WHITE, LV_OPA_COVER, LV_RADIUS_CIRCLE);
+	lv_obj_set_size(bar, HOME_ERR_MARK_W, HOME_ERR_MARK_BAR_H);
+	lv_obj_align(bar, LV_ALIGN_TOP_MID, 0, HOME_ERR_MARK_BAR_Y);
+
+	lv_obj_t *dot = create_box(icon, UI_COLOR_WHITE, LV_OPA_COVER, LV_RADIUS_CIRCLE);
+	lv_obj_set_size(dot, HOME_ERR_MARK_W, HOME_ERR_MARK_W);
+	lv_obj_align(dot, LV_ALIGN_TOP_MID, 0, HOME_ERR_MARK_DOT_Y);
+
+	lv_obj_t *text = create_label(screen, "Charger error", UI_COLOR_RED_TEXT,
+				      &saficharge_font_text_14);
+	lv_obj_align(text, LV_ALIGN_TOP_MID, HOME_ERR_ICON_X + icon_w / 2 - UI_SCREEN_W / 2,
+		     HOME_ERR_TEXT_Y);
+
+	lv_anim_t anim;
+	lv_anim_init(&anim);
+	lv_anim_set_var(&anim, icon);
+	lv_anim_set_exec_cb(&anim, opa_anim_cb);
+	lv_anim_set_values(&anim, LV_OPA_COVER, LV_OPA_TRANSP);
+	lv_anim_set_duration(&anim, HOME_ERR_BLINK_MS);
+	lv_anim_set_reverse_duration(&anim, HOME_ERR_BLINK_MS);
+	lv_anim_set_repeat_count(&anim, LV_ANIM_REPEAT_INFINITE);
+	lv_anim_set_path_cb(&anim, lv_anim_path_ease_in_out);
+	lv_anim_start(&anim);
+}
+
+void display_ui_show_home_page(const display_ui_home_info_t *info)
+{
+	lvgl_lock();
+
+	home_create(info);
 	end_page("Home");
+
+	lvgl_unlock();
+}
+
+void display_ui_show_home_error_page(const display_ui_home_info_t *info)
+{
+	lvgl_lock();
+
+	home_create_error(home_create(info));
+	end_page("Home error");
 
 	lvgl_unlock();
 }

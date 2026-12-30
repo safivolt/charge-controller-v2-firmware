@@ -17,6 +17,9 @@
 /* How long the error page stays up before returning to the home page. */
 #define DISPLAY_MANAGER_ERROR_DURATION_MS 30000
 
+/* Failed meter readings in a row, about 1.5 s apart, before the home error page is shown */
+#define DISPLAY_MANAGER_METER_FAULT_READINGS 3
+
 /* Default support line shown on the error page; change it with set_support_phone() */
 #define DISPLAY_MANAGER_SUPPORT_PHONE "+254 719 881 926"
 
@@ -26,6 +29,7 @@
 typedef enum display_manager_states {
     DISPLAY_MANAGER_WELCOME,
     DISPLAY_MANAGER_HOME_PAGE,
+    DISPLAY_MANAGER_HOME_ERROR_PAGE,
     DISPLAY_MANAGER_CHARGING_PAGE,
     DISPLAY_MANAGER_CHARGE_COMPLETE_PAGE,
     DISPLAY_MANAGER_ERROR_PAGE,
@@ -39,9 +43,11 @@ typedef enum display_manager_states {
  * Owns the LVGL display and decides which page is on screen:
  *
  *   Welcome --(3 s)--> Home, or Charging if a session is already running
- *   Home --CHARGING_STARTED--> Charging
+ *   Home <--hub offline or meter not read / both working again--> HomeError
+ *   Home, HomeError --CHARGING_STARTED--> Charging
  *   Charging --CHARGING_STOPPED--> ChargeComplete --(30 s)--> Home
  *   Charging --CHARGING_ERROR--> Error --(60 s)--> Home
+ *   Every way to Home leads to HomeError instead while there is a fault
  *   ChargeComplete --CHARGING_STARTED--> Charging
  *   Error --CHARGING_STARTED--> Charging
  *   any page --show_firmware_update()--> FirmwareUpdate (after the welcome page ends);
@@ -71,16 +77,30 @@ class DisplayManager : public FStateMachine {
         /* Amount in KSh the session was started for, the most the pages show; 0 = no maximum */
         double _session_max_amount_ksh = 0.0;
 
-        /* Price in KSh per kWh; NaN until a tariff is received (no source yet) */
+        /* Price in KSh per kWh: the default from init() until the hub sends one */
         double _price_kwh = __builtin_nan("");
+
+        /* Price of the current or last session. Follows _price_kwh while charging, then stays,
+         * so that a new price does not change the total of a finished session */
+        double _session_price_kwh = __builtin_nan("");
 
         /* Hub link state shown in the status bar, from the hub app's ONLINE / OFFLINE signals.
          * Offline until the first heartbeat arrives */
         bool _online = false;
 
+        /* True from the hub app's OFFLINE signal until the next heartbeat. Unlike !_online it is
+         * false at start-up, until the hub has had time to send its first heartbeat */
+        bool _hub_lost = false;
+
+        /* Failed meter readings since the last good one */
+        unsigned int _meter_failures = 0;
+
+        /* A signal has already asked for another page than Home / HomeError */
+        bool _leaving_home = false;
+
         /* Firmware update state (no OTA source yet) */
         bool _update_available = true;
-        uint8_t _update_percent = 64;
+        uint8_t _update_percent = 100;
 
         /* True between the charge manager's CHARGING_STARTED and CHARGING_STOPPED/ERROR */
         bool _charging = false;
@@ -122,6 +142,21 @@ class DisplayManager : public FStateMachine {
          * @brief Push meter reading, price and update state to the home page
          */
         void _refresh_home();
+
+        /**
+         * @brief Which of the two home pages to show
+         *
+         * @return DISPLAY_MANAGER_HOME_ERROR_PAGE while the hub is offline or the meter cannot
+         *         be read, otherwise DISPLAY_MANAGER_HOME_PAGE
+         */
+        display_manager_states_t _home_page_state() const;
+
+        /**
+         * @brief Handle every signal but the entry of the Home and HomeError states
+         *
+         * @param ev received event
+         */
+        void _handle_home_event(const FSMEvent* ev);
 
         /**
          * @brief Push battery, session energy/amount and status to the charging page
@@ -210,11 +245,20 @@ class DisplayManager : public FStateMachine {
          */
         bool _store_link_state(const FSMEvent* ev);
 
+        /**
+         * @brief Keep the price per kWh sent by the hub
+         *
+         * @param ev received event
+         * @return true if the price changed, so the pages that show it need redrawing
+         */
+        bool _store_price(const FSMEvent* ev);
+
         /* Maximum number of states of the state machine */
         unsigned int ST_MAX_STATES = display_manager_states::DISPLAY_MANAGER_MAX_STATES;
 
         STATE_DECLARE(DisplayManager, Welcome, FSMEvent);
         STATE_DECLARE(DisplayManager, HomePage, FSMEvent);
+        STATE_DECLARE(DisplayManager, HomeErrorPage, FSMEvent);
         STATE_DECLARE(DisplayManager, ChargingPage, FSMEvent);
         STATE_DECLARE(DisplayManager, ChargeCompletePage, FSMEvent);
         STATE_DECLARE(DisplayManager, ErrorPage, FSMEvent);
@@ -223,6 +267,7 @@ class DisplayManager : public FStateMachine {
         BEGIN_STATE_MAP
         STATE_MAP_ENTRY(&Welcome)
         STATE_MAP_ENTRY(&HomePage)
+        STATE_MAP_ENTRY(&HomeErrorPage)
         STATE_MAP_ENTRY(&ChargingPage)
         STATE_MAP_ENTRY(&ChargeCompletePage)
         STATE_MAP_ENTRY(&ErrorPage)

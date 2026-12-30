@@ -92,6 +92,22 @@ fsm_error_t ChargeManager::run(){
     return FStateMachine::run();
 }
 
+void ChargeManager::_reset_charge_state(){
+
+    _charge_state = charge_state_t::CHARGE_STATE_OK;
+    FSMEventDispatcher::get_instance()->dispatch(std::make_shared<ChargeStateEvent>(_charge_state));
+}
+
+void ChargeManager::_set_charge_error(charge_state_t state){
+
+    if(_charge_state != charge_state_t::CHARGE_STATE_OK){
+        return;
+    }
+
+    _charge_state = state;
+    FSMEventDispatcher::get_instance()->dispatch(std::make_shared<ChargeStateEvent>(_charge_state));
+}
+
 STATE_DEFINE(ChargeManager, Idle, FSMEvent){
 
     const ChargeStartEvent* _charge_start_event = nullptr;
@@ -133,6 +149,7 @@ STATE_DEFINE(ChargeManager, Idle, FSMEvent){
             }
             
             session_ctx._start_charge_data = _charge_start_event->data;
+            _reset_charge_state();
 
             if(session_ctx._start_charge_data.type == charge_type::CHARGE_TYPE_KWH){
                 LOG_DBG("Starting charging session for %f kWh", session_ctx._start_charge_data.charge_kwh);
@@ -182,6 +199,7 @@ STATE_DEFINE(ChargeManager, PreCharging, FSMEvent){
 
             /* The run signal follows in this same pass: it must not see the battery as started */
             k_event_clear(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_BATTERY_CONTROLLER_STARTED));
+            _set_charge_error(charge_state_t::CHARGE_STATE_BATTERY_ERROR);
             FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
             return;
 
@@ -190,6 +208,7 @@ STATE_DEFINE(ChargeManager, PreCharging, FSMEvent){
 
             /* As above: the run signal must not see the charger as started */
             k_event_clear(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_CHARGER_CONTROLLER_STARTED));
+            _set_charge_error(charge_state_t::CHARGE_STATE_CHARGER_ERROR);
             FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
             return;
 
@@ -197,6 +216,11 @@ STATE_DEFINE(ChargeManager, PreCharging, FSMEvent){
 
             if((k_uptime_get() - state_timer) >= CHARGE_CONTROLLER_PRECHARGING_WAIT_TIME){
                 LOG_ERR("Precharge timeout");
+
+                /* Blame the one that did not start */
+                _set_charge_error(k_event_test(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_CHARGER_CONTROLLER_STARTED)) == 0
+                                      ? charge_state_t::CHARGE_STATE_CHARGER_ERROR
+                                      : charge_state_t::CHARGE_STATE_BATTERY_ERROR);
                 FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
                 return;
             }
@@ -247,11 +271,13 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
 
         case FSM_SIGNAL_BATTERY_CONTROLLER_ERROR:
             LOG_ERR("Battery controller error %u, ending the charging session", static_cast<const BatteryControllerErrorEvent*>(ev)->error);
+            _set_charge_error(charge_state_t::CHARGE_STATE_BATTERY_ERROR);
             FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
             return;
 
         case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
             LOG_ERR("Charger fault, ending the charging session");
+            _set_charge_error(charge_state_t::CHARGE_STATE_CHARGER_ERROR);
             FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
             return;
 
@@ -293,6 +319,7 @@ STATE_DEFINE(ChargeManager, Charging, FSMEvent){
             /* Without the meter the energy is unknown, and a kWh limit would never be reached */
             if((k_uptime_get() - last_meter_reading_ms) >= CHARGE_CONTROLLER_METER_TIMEOUT_MS){
                 LOG_ERR("No meter reading for %d ms, ending the charging session", CHARGE_CONTROLLER_METER_TIMEOUT_MS);
+                _set_charge_error(charge_state_t::CHARGE_STATE_METER_ERROR);
                 FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
                 return;
             }
@@ -329,10 +356,12 @@ STATE_DEFINE(ChargeManager, PostCharging, FSMEvent){
 
         case FSM_SIGNAL_BATTERY_CONTROLLER_ERROR:
             LOG_ERR("Received battery controller error status");
+            _set_charge_error(charge_state_t::CHARGE_STATE_BATTERY_ERROR);
             break;
 
         case FSM_SIGNAL_CHARGER_CONTROLLER_ERROR:
             LOG_ERR("Charger did not confirm that it stopped");
+            _set_charge_error(charge_state_t::CHARGE_STATE_CHARGER_ERROR);
             FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
             return;
 
@@ -340,6 +369,11 @@ STATE_DEFINE(ChargeManager, PostCharging, FSMEvent){
 
             if((k_uptime_get() - state_timer) >= CHARGE_CONTROLLER_POSTCHARGING_WAIT_TIME){
                 LOG_ERR("Postcharge timeout");
+
+                /* Blame the one that did not stop */
+                _set_charge_error(k_event_test(&_response_signal_evt, BIT(response_events::RESPONSE_EVENT_CHARGER_CONTROLLER_STOPPED)) == 0
+                                      ? charge_state_t::CHARGE_STATE_CHARGER_ERROR
+                                      : charge_state_t::CHARGE_STATE_BATTERY_ERROR);
                 FSM_TRANS(charge_manager_states::CHARGE_MANAGER_ERROR);
                 return;
             }

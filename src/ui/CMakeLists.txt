@@ -19,4 +19,5 @@ target_sources(app PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/saficharge_font_icon_26.c
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/saficharge_font_version_28.c
     ${CMAKE_CURRENT_SOURCE_DIR}/assets/saficharge_icon_sync.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/saficharge_icon_warning.c
 )

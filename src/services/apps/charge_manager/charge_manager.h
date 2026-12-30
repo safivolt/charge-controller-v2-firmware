@@ -40,6 +40,16 @@ typedef enum charge_type {
 }charge_type_t;
 
 /**
+ * @brief Result of the current or last charging session
+ */
+typedef enum charge_state {
+    CHARGE_STATE_OK,
+    CHARGE_STATE_METER_ERROR,
+    CHARGE_STATE_CHARGER_ERROR,
+    CHARGE_STATE_BATTERY_ERROR,
+}charge_state_t;
+
+/**
  * @brief Data used to start a charging session
  */
 typedef struct start_charge_data{
@@ -87,6 +97,22 @@ class ChargeSessionDataEvent : public FSMEvent {
 };
 
 /**
+ * @brief Event sent when the charge state changes: OK when a session starts, or what made it fail
+ * 
+ */
+class ChargeStateEvent : public FSMEvent {
+
+    public:
+        ChargeStateEvent(charge_state_t state) : FSMEvent(cc_fsm_signals::FSM_SIGNAL_CHARGE_MANAGER_CHARGE_STATE),
+                                                state(state)
+        {
+
+        }
+
+        charge_state_t state;
+};
+
+/**
  * @brief Store the context of a charging session
  */
 typedef struct charge_session_ctx {
@@ -111,6 +137,9 @@ class ChargeManager : public FStateMachine {
 
         /* Uptime of the last good meter reading in the session, or of its start */
         int64_t last_meter_reading_ms = 0;
+
+        /* Result of the current or last session. Kept until the next session starts */
+        charge_state_t _charge_state = charge_state_t::CHARGE_STATE_OK;
 
         PowerControl RS485_power_ctrl;
 
@@ -147,6 +176,19 @@ class ChargeManager : public FStateMachine {
          * 
          */
         ChargeManager();
+
+        /**
+         * @brief Set the charge state back to OK for a new session, and send it
+         */
+        void _reset_charge_state();
+
+        /**
+         * @brief Store and send what made the session fail. Only the first error of a session
+         *        counts: later ones are usually caused by it
+         *
+         * @param state error to report
+         */
+        void _set_charge_error(charge_state_t state);
 
     public:
 
